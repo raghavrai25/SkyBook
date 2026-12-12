@@ -10,6 +10,8 @@ import com.skybook.flight.repository.FlightSeatRepository;
 import com.skybook.user.entity.User;
 import com.skybook.user.repository.UserRepository;
 import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.time.Duration;
 import java.time.OffsetDateTime;
 import java.util.*;
 import org.springframework.http.HttpStatus;
@@ -23,6 +25,7 @@ public class BookingService {
     private final BookingRepository bookingRepository;
     private final PassengerRepository passengerRepository;
     private final BookingSeatRepository bookingSeatRepository;
+    private final RefundRepository refundRepository;
     private final FlightInstanceRepository instanceRepository;
     private final FlightSeatRepository flightSeatRepository;
     private final UserRepository userRepository;
@@ -31,12 +34,14 @@ public class BookingService {
             BookingRepository bookingRepository,
             PassengerRepository passengerRepository,
             BookingSeatRepository bookingSeatRepository,
+            RefundRepository refundRepository,
             FlightInstanceRepository instanceRepository,
             FlightSeatRepository flightSeatRepository,
             UserRepository userRepository) {
         this.bookingRepository = bookingRepository;
         this.passengerRepository = passengerRepository;
         this.bookingSeatRepository = bookingSeatRepository;
+        this.refundRepository = refundRepository;
         this.instanceRepository = instanceRepository;
         this.flightSeatRepository = flightSeatRepository;
         this.userRepository = userRepository;
@@ -59,7 +64,6 @@ public class BookingService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Duplicate seat IDs in request");
         }
 
-        // Pessimistic write lock in consistent ascending ID order
         List<FlightSeat> lockedSeats = flightSeatRepository.findByIdInForUpdate(requestedIds);
         if (lockedSeats.size() != requestedIds.size()) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "One or more seats not found");
@@ -71,7 +75,6 @@ public class BookingService {
             if (!fs.getInstance().getId().equals(instance.getId())) {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Seat does not belong to this flight");
             }
-            // On-demand expiry of stale holds under lock
             if ("HELD".equals(fs.getStatus()) && fs.getHoldExpiresAt() != null && fs.getHoldExpiresAt().isBefore(now)) {
                 fs.setStatus("AVAILABLE");
                 fs.setActiveBookingId(null);
@@ -103,6 +106,55 @@ public class BookingService {
         flightSeatRepository.saveAll(lockedSeats);
 
         return toResponse(booking, seatNumbers);
+    }
+
+    @Transactional
+    public CancelBookingResponse cancelBooking(String userEmail, Long bookingId) {
+        User user = userRepository.findByEmail(userEmail)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "User not found"));
+
+        Booking booking = bookingRepository.findById(bookingId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Booking not found"));
+
+        if (!booking.getUser().getId().equals(user.getId()) && !"ADMIN".equals(user.getRole().name())) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Not allowed to cancel this booking");
+        }
+        if (!List.of("CONFIRMED", "HELD").contains(booking.getStatus())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Cannot cancel booking in status: " + booking.getStatus());
+        }
+
+        // Lock & release seats back to AVAILABLE
+        List<FlightSeat> lockedSeats = flightSeatRepository.findByActiveBookingIdForUpdate(booking.getId());
+        for (FlightSeat fs : lockedSeats) {
+            fs.setStatus("AVAILABLE");
+            fs.setActiveBookingId(null);
+            fs.setHoldExpiresAt(null);
+        }
+        flightSeatRepository.saveAll(lockedSeats);
+
+        List<BookingSeat> allocations = bookingSeatRepository.findByBookingId(booking.getId());
+        for (BookingSeat bs : allocations) {
+            bs.setAllocationStatus("RELEASED");
+        }
+        bookingSeatRepository.saveAll(allocations);
+
+        BigDecimal refundAmount = BigDecimal.ZERO;
+        String msg = "Hold cancelled and seats released";
+
+        if ("CONFIRMED".equals(booking.getStatus())) {
+            long hoursToDeparture = Duration.between(OffsetDateTime.now(), booking.getInstance().getDeparture()).toHours();
+            BigDecimal rate = hoursToDeparture >= 24 ? new BigDecimal("0.80")
+                    : (hoursToDeparture > 0 ? new BigDecimal("0.50") : BigDecimal.ZERO);
+            refundAmount = booking.getTotalAmount().multiply(rate).setScale(2, RoundingMode.HALF_UP);
+            refundRepository.save(new Refund(booking, refundAmount, "User cancelled (" + hoursToDeparture + "h before departure)"));
+            msg = "Booking cancelled, seats released, refund processed";
+        }
+
+        booking.setStatus("CANCELLED");
+        booking.setExpiresAt(null);
+        bookingRepository.save(booking);
+
+        return new CancelBookingResponse(booking.getId(), booking.getPnr(), "CANCELLED", refundAmount, msg);
     }
 
     @Transactional(readOnly = true)

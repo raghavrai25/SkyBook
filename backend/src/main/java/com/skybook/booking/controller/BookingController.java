@@ -1,6 +1,7 @@
 package com.skybook.booking.controller;
 
 import com.skybook.booking.dto.BookingResponse;
+import com.skybook.booking.dto.CancelBookingResponse;
 import com.skybook.booking.dto.HoldBookingRequest;
 import com.skybook.booking.service.BookingService;
 import jakarta.validation.Valid;
@@ -23,6 +24,11 @@ public class BookingController {
     @ResponseStatus(HttpStatus.CREATED)
     public BookingResponse hold(@Valid @RequestBody HoldBookingRequest req, Authentication auth) {
         return bookingService.holdSeats(auth.getName(), req);
+    }
+
+    @PostMapping("/{id}/cancel")
+    public CancelBookingResponse cancel(@PathVariable Long id, Authentication auth) {
+        return bookingService.cancelBooking(auth.getName(), id);
     }
 
     @GetMapping("/me")
