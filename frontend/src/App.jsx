@@ -28,8 +28,12 @@ export default function App() {
   const [passengerAge, setPassengerAge] = useState(20);
   const [activeHold, setActiveHold] = useState(null);
   const [bookings, setBookings] = useState([]);
+  const [secondsLeft, setSecondsLeft] = useState(0);
 
-  const clearAlerts = () => { setMsg(null); setErr(null); };
+  const clearAlerts = () => {
+    setMsg(null);
+    setErr(null);
+  };
 
   useEffect(() => {
     api("/airports").then(setAirports).catch(() => {});
@@ -38,6 +42,28 @@ export default function App() {
   useEffect(() => {
     if (tab === "bookings" && auth) loadBookings();
   }, [tab, auth]);
+
+  useEffect(() => {
+    if (!activeHold?.expiresAt) {
+      setSecondsLeft(0);
+      return;
+    }
+    const updateTimer = () => {
+      const diff = Math.max(
+        0,
+        Math.floor((new Date(activeHold.expiresAt).getTime() - Date.now()) / 1000)
+      );
+      setSecondsLeft(diff);
+      if (diff === 0) {
+        setErr("Seat hold expired! Seats have been released.");
+        setActiveHold(null);
+        if (selectedFlight) openSeatsRefresh(selectedFlight.id);
+      }
+    };
+    updateTimer();
+    const id = setInterval(updateTimer, 1000);
+    return () => clearInterval(id);
+  }, [activeHold, selectedFlight]);
 
   const handleAuth = async (e) => {
     e.preventDefault();
@@ -105,7 +131,11 @@ export default function App() {
   };
 
   const holdSelectedSeats = async () => {
-    if (!auth) { setTab("auth"); setErr("Please sign in to hold seats."); return; }
+    if (!auth) {
+      setTab("auth");
+      setErr("Please sign in to hold seats.");
+      return;
+    }
     clearAlerts();
     try {
       const payload = {
@@ -116,7 +146,11 @@ export default function App() {
           age: Number(passengerAge),
         })),
       };
-      const hold = await api("/bookings/hold", { method: "POST", body: payload, token: auth.token });
+      const hold = await api("/bookings/hold", {
+        method: "POST",
+        body: payload,
+        token: auth.token,
+      });
       setActiveHold(hold);
       setMsg(`Seats held! Complete payment within 5 minutes (Total: Rs.${hold.totalAmount}).`);
       openSeatsRefresh(selectedFlight.id);
@@ -165,7 +199,10 @@ export default function App() {
   const cancelBooking = async (bookingId) => {
     clearAlerts();
     try {
-      const res = await api(`/bookings/${bookingId}/cancel`, { method: "POST", token: auth.token });
+      const res = await api(`/bookings/${bookingId}/cancel`, {
+        method: "POST",
+        token: auth.token,
+      });
       setMsg(`${res.message} (Refund: Rs.${res.refundAmount})`);
       loadBookings();
     } catch (e) {
@@ -178,14 +215,28 @@ export default function App() {
       <nav className="nav">
         <div className="brand">SkyBook</div>
         <div className="nav-links">
-          <button className={`btn btn-ghost ${tab === "search" ? "active" : ""}`} onClick={() => setTab("search")}>Search</button>
+          <button
+            className={`btn btn-ghost ${tab === "search" ? "active" : ""}`}
+            onClick={() => setTab("search")}
+          >
+            Search
+          </button>
           {auth && (
-            <button className={`btn btn-ghost ${tab === "bookings" ? "active" : ""}`} onClick={() => setTab("bookings")}>My Bookings</button>
+            <button
+              className={`btn btn-ghost ${tab === "bookings" ? "active" : ""}`}
+              onClick={() => setTab("bookings")}
+            >
+              My Bookings
+            </button>
           )}
           {auth ? (
-            <button className="btn btn-ghost" onClick={logout}>Sign Out ({auth.name})</button>
+            <button className="btn btn-ghost" onClick={logout}>
+              Sign Out ({auth.name})
+            </button>
           ) : (
-            <button className="btn btn-primary" onClick={() => setTab("auth")}>Sign In</button>
+            <button className="btn btn-primary" onClick={() => setTab("auth")}>
+              Sign In
+            </button>
           )}
         </div>
       </nav>
@@ -209,7 +260,12 @@ export default function App() {
             </div>
             <div className="field">
               <label>Password</label>
-              <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} required />
+              <input
+                type="password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                required
+              />
             </div>
             <button className="btn btn-primary" type="submit">
               {authMode === "login" ? "Sign In" : "Register"}
@@ -217,7 +273,10 @@ export default function App() {
           </form>
           <p className="muted" style={{ marginTop: 14, textAlign: "center" }}>
             {authMode === "login" ? "New to SkyBook? " : "Already have an account? "}
-            <span style={{ color: "var(--accent)", cursor: "pointer" }} onClick={() => setAuthMode(authMode === "login" ? "register" : "login")}>
+            <span
+              style={{ color: "var(--accent)", cursor: "pointer" }}
+              onClick={() => setAuthMode(authMode === "login" ? "register" : "login")}
+            >
               {authMode === "login" ? "Create account" : "Sign in"}
             </span>
           </p>
@@ -232,13 +291,21 @@ export default function App() {
               <div className="field">
                 <label>From</label>
                 <select value={origin} onChange={(e) => setOrigin(e.target.value)}>
-                  {airports.map((a) => <option key={a.code} value={a.code}>{a.code} - {a.city}</option>)}
+                  {airports.map((a) => (
+                    <option key={a.code} value={a.code}>
+                      {a.code} - {a.city}
+                    </option>
+                  ))}
                 </select>
               </div>
               <div className="field">
                 <label>To</label>
                 <select value={destination} onChange={(e) => setDestination(e.target.value)}>
-                  {airports.map((a) => <option key={a.code} value={a.code}>{a.code} - {a.city}</option>)}
+                  {airports.map((a) => (
+                    <option key={a.code} value={a.code}>
+                      {a.code} - {a.city}
+                    </option>
+                  ))}
                 </select>
               </div>
               <div className="field">
@@ -246,16 +313,29 @@ export default function App() {
                 <input type="date" value={date} onChange={(e) => setDate(e.target.value)} required />
               </div>
               <div style={{ display: "flex", alignItems: "flex-end" }}>
-                <button className="btn btn-primary" type="submit" style={{ width: "100%" }}>Search Flights</button>
+                <button className="btn btn-primary" type="submit" style={{ width: "100%" }}>
+                  Search Flights
+                </button>
               </div>
             </form>
 
             {flights.map((f) => (
               <div key={f.id} className="flight-row">
                 <div>
-                  <div className="flight-route">{f.flightNumber} | {f.origin} to {f.destination}</div>
+                  <div className="flight-route">
+                    {f.flightNumber} | {f.origin} to {f.destination}
+                  </div>
                   <div className="muted">
-                    {new Date(f.departure).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })} - {new Date(f.arrival).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })} | {f.aircraftReg}
+                    {new Date(f.departure).toLocaleTimeString([], {
+                      hour: "2-digit",
+                      minute: "2-digit",
+                    })}{" "}
+                    -{" "}
+                    {new Date(f.arrival).toLocaleTimeString([], {
+                      hour: "2-digit",
+                      minute: "2-digit",
+                    })}{" "}
+                    | {f.aircraftReg}
                   </div>
                 </div>
                 <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
@@ -263,7 +343,9 @@ export default function App() {
                     <div style={{ fontWeight: 700 }}>Rs.{f.baseFare}</div>
                     <span className="badge green">{f.availableSeats} seats left</span>
                   </div>
-                  <button className="btn btn-primary" onClick={() => openSeats(f)}>Select Seats</button>
+                  <button className="btn btn-primary" onClick={() => openSeats(f)}>
+                    Select Seats
+                  </button>
                 </div>
               </div>
             ))}
@@ -271,8 +353,13 @@ export default function App() {
 
           {selectedFlight && (
             <div className="card">
-              <h2>Select Seats - {selectedFlight.flightNumber} ({selectedFlight.origin} to {selectedFlight.destination})</h2>
-              <p className="muted">Row 1: Business | Row 2: Economy | Click available seats to select</p>
+              <h2>
+                Select Seats - {selectedFlight.flightNumber} ({selectedFlight.origin} to{" "}
+                {selectedFlight.destination})
+              </h2>
+              <p className="muted">
+                Row 1: Business | Row 2: Economy | Click available seats to select
+              </p>
               <div className="seat-grid">
                 {seats.map((s) => {
                   const isSel = selectedSeatIds.includes(s.flightSeatId);
@@ -293,27 +380,65 @@ export default function App() {
                 <div className="grid-3" style={{ marginTop: 14 }}>
                   <div className="field">
                     <label>Passenger Name</label>
-                    <input value={passengerName} onChange={(e) => setPassengerName(e.target.value)} />
+                    <input
+                      value={passengerName}
+                      onChange={(e) => setPassengerName(e.target.value)}
+                    />
                   </div>
                   <div className="field">
                     <label>Age</label>
-                    <input type="number" min="1" max="119" value={passengerAge} onChange={(e) => setPassengerAge(e.target.value)} />
+                    <input
+                      type="number"
+                      min="1"
+                      max="119"
+                      value={passengerAge}
+                      onChange={(e) => setPassengerAge(e.target.value)}
+                    />
                   </div>
                   <div style={{ display: "flex", alignItems: "flex-end" }}>
-                    <button className="btn btn-primary" disabled={selectedSeatIds.length === 0} onClick={holdSelectedSeats} style={{ width: "100%" }}>
-                      Hold {selectedSeatIds.length || ""} Seat(s) - Rs.{selectedSeatIds.length * selectedFlight.baseFare}
+                    <button
+                      className="btn btn-primary"
+                      disabled={selectedSeatIds.length === 0}
+                      onClick={holdSelectedSeats}
+                      style={{ width: "100%" }}
+                    >
+                      Hold {selectedSeatIds.length || ""} Seat(s) - Rs.
+                      {selectedSeatIds.length * selectedFlight.baseFare}
                     </button>
                   </div>
                 </div>
               ) : (
-                <div style={{ marginTop: 16, padding: 16, background: "#f0f7ff", borderRadius: 14, display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                <div
+                  style={{
+                    marginTop: 16,
+                    padding: 16,
+                    background: "#f0f7ff",
+                    borderRadius: 14,
+                    display: "flex",
+                    justifyContent: "space-between",
+                    alignItems: "center",
+                  }}
+                >
                   <div>
-                    <div style={{ fontWeight: 600 }}>Booking #{activeHold.bookingId} Held | Seats: {activeHold.seatNumbers.join(", ")}</div>
-                    <div className="muted">Total Amount: Rs.{activeHold.totalAmount}</div>
+                    <div style={{ fontWeight: 600 }}>
+                      Booking #{activeHold.bookingId} Held | Seats:{" "}
+                      {activeHold.seatNumbers.join(", ")}
+                    </div>
+                    <div className="muted">
+                      Total Amount: Rs.{activeHold.totalAmount} | Expires in:{" "}
+                      <strong>
+                        {String(Math.floor(secondsLeft / 60)).padStart(2, "0")}:
+                        {String(secondsLeft % 60).padStart(2, "0")}
+                      </strong>
+                    </div>
                   </div>
                   <div style={{ display: "flex", gap: 8 }}>
-                    <button className="btn btn-primary" onClick={() => simulatePayment(true)}>Pay Rs.{activeHold.totalAmount} (Success)</button>
-                    <button className="btn btn-danger" onClick={() => simulatePayment(false)}>Simulate Fail</button>
+                    <button className="btn btn-primary" onClick={() => simulatePayment(true)}>
+                      Pay Rs.{activeHold.totalAmount} (Success)
+                    </button>
+                    <button className="btn btn-danger" onClick={() => simulatePayment(false)}>
+                      Simulate Fail
+                    </button>
                   </div>
                 </div>
               )}
@@ -331,16 +456,27 @@ export default function App() {
               <div>
                 <div className="flight-route">
                   {b.flightNumber} | {b.origin} to {b.destination}{" "}
-                  <span className={`badge ${b.status === "CONFIRMED" ? "green" : b.status === "CANCELLED" ? "red" : "orange"}`}>
+                  <span
+                    className={`badge ${
+                      b.status === "CONFIRMED"
+                        ? "green"
+                        : b.status === "CANCELLED"
+                        ? "red"
+                        : "orange"
+                    }`}
+                  >
                     {b.status}
                   </span>
                 </div>
                 <div className="muted">
-                  PNR: <strong>{b.pnr || "-"}</strong> | Seats: {b.seatNumbers.join(", ")} | Total: Rs.{b.totalAmount}
+                  PNR: <strong>{b.pnr || "-"}</strong> | Seats: {b.seatNumbers.join(", ")} | Total:
+                  Rs.{b.totalAmount}
                 </div>
               </div>
               {["CONFIRMED", "HELD"].includes(b.status) && (
-                <button className="btn btn-danger" onClick={() => cancelBooking(b.bookingId)}>Cancel Booking</button>
+                <button className="btn btn-danger" onClick={() => cancelBooking(b.bookingId)}>
+                  Cancel Booking
+                </button>
               )}
             </div>
           ))}
