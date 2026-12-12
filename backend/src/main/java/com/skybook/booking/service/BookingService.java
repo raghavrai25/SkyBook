@@ -7,6 +7,7 @@ import com.skybook.flight.entity.FlightInstance;
 import com.skybook.flight.entity.FlightSeat;
 import com.skybook.flight.repository.FlightInstanceRepository;
 import com.skybook.flight.repository.FlightSeatRepository;
+import com.skybook.flight.service.FlightService;
 import com.skybook.user.entity.User;
 import com.skybook.user.repository.UserRepository;
 import java.math.BigDecimal;
@@ -71,6 +72,8 @@ public class BookingService {
 
         OffsetDateTime now = OffsetDateTime.now();
         Map<Long, FlightSeat> seatMap = new HashMap<>();
+        BigDecimal totalAmount = BigDecimal.ZERO;
+
         for (FlightSeat fs : lockedSeats) {
             if (!fs.getInstance().getId().equals(instance.getId())) {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Seat does not belong to this flight");
@@ -83,13 +86,13 @@ public class BookingService {
             if (!"AVAILABLE".equals(fs.getStatus())) {
                 throw new ResponseStatusException(HttpStatus.CONFLICT, "Seat already held or booked: " + fs.getSeat().getSeatNumber());
             }
+            BigDecimal seatFare = FlightService.calculateSeatPrice(
+                    instance.getBaseFare(), fs.getSeat().getTravelClass(), fs.getSeat().getSeatType());
+            totalAmount = totalAmount.add(seatFare);
             seatMap.put(fs.getId(), fs);
         }
 
         OffsetDateTime expiresAt = now.plusMinutes(5);
-        BigDecimal seatFare = instance.getBaseFare();
-        BigDecimal totalAmount = seatFare.multiply(BigDecimal.valueOf(req.seats().size()));
-
         Booking booking = bookingRepository.save(new Booking(user, instance, totalAmount, "HELD", now, expiresAt));
 
         List<String> seatNumbers = new ArrayList<>();
@@ -99,6 +102,8 @@ public class BookingService {
             fs.setActiveBookingId(booking.getId());
             fs.setHoldExpiresAt(expiresAt);
 
+            BigDecimal seatFare = FlightService.calculateSeatPrice(
+                    instance.getBaseFare(), fs.getSeat().getTravelClass(), fs.getSeat().getSeatType());
             Passenger passenger = passengerRepository.save(new Passenger(booking, item.passengerName().trim(), item.age()));
             bookingSeatRepository.save(new BookingSeat(booking, passenger, fs, seatFare));
             seatNumbers.add(fs.getSeat().getSeatNumber());
@@ -123,7 +128,6 @@ public class BookingService {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Cannot cancel booking in status: " + booking.getStatus());
         }
 
-        // Lock & release seats back to AVAILABLE
         List<FlightSeat> lockedSeats = flightSeatRepository.findByActiveBookingIdForUpdate(booking.getId());
         for (FlightSeat fs : lockedSeats) {
             fs.setStatus("AVAILABLE");
@@ -165,6 +169,15 @@ public class BookingService {
                 .map(b -> toResponse(b, bookingSeatRepository.findByBookingId(b.getId()).stream()
                         .map(bs -> bs.getFlightSeat().getSeat().getSeatNumber()).toList()))
                 .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public BookingResponse getByPnr(String pnr) {
+        Booking booking = bookingRepository.findByPnr(pnr.trim().toUpperCase())
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "PNR not found: " + pnr));
+        List<String> seats = bookingSeatRepository.findByBookingId(booking.getId()).stream()
+                .map(bs -> bs.getFlightSeat().getSeat().getSeatNumber()).toList();
+        return toResponse(booking, seats);
     }
 
     public BookingResponse toResponse(Booking b, List<String> seatNumbers) {

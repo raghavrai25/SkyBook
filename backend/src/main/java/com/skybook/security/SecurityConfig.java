@@ -52,7 +52,11 @@ public class SecurityConfig {
                 .exceptionHandling(ex -> ex.authenticationEntryPoint(new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED)))
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/api/v1/health", "/api/v1/auth/**").permitAll()
-                        .requestMatchers(HttpMethod.GET, "/api/v1/airports", "/api/v1/flights/**", "/api/v1/flight-instances/**").permitAll()
+                        .requestMatchers(HttpMethod.GET,
+                                "/api/v1/airports",
+                                "/api/v1/flights/**",
+                                "/api/v1/flight-instances/**",
+                                "/api/v1/bookings/pnr/**").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/v1/airports").hasRole("ADMIN")
                         .requestMatchers("/api/v1/admin/**").hasRole("ADMIN")
                         .anyRequest().authenticated())

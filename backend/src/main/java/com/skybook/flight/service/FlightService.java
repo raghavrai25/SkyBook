@@ -9,6 +9,8 @@ import com.skybook.airport.repository.AirportRepository;
 import com.skybook.flight.dto.*;
 import com.skybook.flight.entity.*;
 import com.skybook.flight.repository.*;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
@@ -44,6 +46,18 @@ public class FlightService {
         this.seatRepository = seatRepository;
     }
 
+    public static BigDecimal calculateSeatPrice(BigDecimal baseFare, String travelClass, String seatType) {
+        BigDecimal multiplier = "BUSINESS".equalsIgnoreCase(travelClass)
+                ? new BigDecimal("1.80")
+                : BigDecimal.ONE;
+        BigDecimal seatExtra = switch (seatType.toUpperCase()) {
+            case "WINDOW" -> new BigDecimal("300.00");
+            case "AISLE" -> new BigDecimal("150.00");
+            default -> BigDecimal.ZERO;
+        };
+        return baseFare.multiply(multiplier).add(seatExtra).setScale(2, RoundingMode.HALF_UP);
+    }
+
     @Transactional
     public Flight createFlight(CreateFlightRequest req) {
         if (req.sourceAirportId().equals(req.destinationAirportId())) {
@@ -58,6 +72,11 @@ public class FlightService {
         Airport dst = airportRepository.findById(req.destinationAirportId())
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Destination airport not found"));
         return flightRepository.save(new Flight(num, src, dst));
+    }
+
+    @Transactional(readOnly = true)
+    public List<Flight> listFlights() {
+        return flightRepository.findAll();
     }
 
     @Transactional
@@ -92,13 +111,16 @@ public class FlightService {
 
     @Transactional(readOnly = true)
     public List<FlightSeatResponse> getSeatMap(Long instanceId) {
-        if (!instanceRepository.existsById(instanceId)) {
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Flight instance not found");
-        }
+        FlightInstance instance = instanceRepository.findById(instanceId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Flight instance not found"));
         return flightSeatRepository.findByInstanceIdOrderByIdAsc(instanceId).stream()
                 .map(fs -> new FlightSeatResponse(
-                        fs.getId(), fs.getSeat().getSeatNumber(), fs.getSeat().getTravelClass(),
-                        fs.getSeat().getSeatType(), fs.getStatus()))
+                        fs.getId(),
+                        fs.getSeat().getSeatNumber(),
+                        fs.getSeat().getTravelClass(),
+                        fs.getSeat().getSeatType(),
+                        fs.getStatus(),
+                        calculateSeatPrice(instance.getBaseFare(), fs.getSeat().getTravelClass(), fs.getSeat().getSeatType())))
                 .toList();
     }
 

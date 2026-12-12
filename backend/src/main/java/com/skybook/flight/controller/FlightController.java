@@ -26,6 +26,11 @@ public class FlightController {
         return service.createFlight(req);
     }
 
+    @GetMapping("/admin/flights")
+    public List<Flight> listFlights() {
+        return service.listFlights();
+    }
+
     @PostMapping("/admin/flight-instances")
     @ResponseStatus(HttpStatus.CREATED)
     public FlightInstanceResponse schedule(@Valid @RequestBody CreateInstanceRequest req) {

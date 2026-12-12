@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { api } from "./api";
+import AdminPanel from "./AdminPanel";
 
 export default function App() {
   const [tab, setTab] = useState("search");
@@ -227,6 +228,14 @@ export default function App() {
               onClick={() => setTab("bookings")}
             >
               My Bookings
+            </button>
+          )}
+          {auth?.role === "ADMIN" && (
+            <button
+              className={`btn btn-ghost ${tab === "admin" ? "active" : ""}`}
+              onClick={() => setTab("admin")}
+            >
+              Admin
             </button>
           )}
           {auth ? (
@@ -481,6 +490,16 @@ export default function App() {
             </div>
           ))}
         </div>
+      )}
+
+      {tab === "admin" && auth?.role === "ADMIN" && (
+        <AdminPanel
+          token={auth.token}
+          airports={airports}
+          onRefreshAirports={() => api("/airports").then(setAirports).catch(() => {})}
+          setMsg={setMsg}
+          setErr={setErr}
+        />
       )}
     </div>
   );

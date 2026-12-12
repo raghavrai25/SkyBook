@@ -35,4 +35,9 @@ public class BookingController {
     public List<BookingResponse> myBookings(Authentication auth) {
         return bookingService.getMyBookings(auth.getName());
     }
+
+    @GetMapping("/pnr/{pnr}")
+    public BookingResponse lookupByPnr(@PathVariable String pnr) {
+        return bookingService.getByPnr(pnr);
+    }
 }
