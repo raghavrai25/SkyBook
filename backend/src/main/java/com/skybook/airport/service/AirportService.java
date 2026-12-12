@@ -1,31 +1,38 @@
 package com.skybook.airport.service;
 
 import com.skybook.airport.dto.AirportDto;
-import com.skybook.airport.repository.InMemoryAirportRepository;
+import com.skybook.airport.dto.AirportResponse;
+import com.skybook.airport.entity.Airport;
+import com.skybook.airport.repository.AirportRepository;
 import java.util.List;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 @Service
 public class AirportService {
 
-    private final InMemoryAirportRepository repository;
+    private final AirportRepository repository;
 
-    public AirportService(InMemoryAirportRepository repository) {
+    public AirportService(AirportRepository repository) {
         this.repository = repository;
     }
 
-    public List<AirportDto> getAllAirports() {
-        return repository.findAll();
+    @Transactional(readOnly = true)
+    public List<AirportResponse> getAllAirports() {
+        return repository.findByActiveTrueOrderByCodeAsc().stream()
+                .map(a -> new AirportResponse(a.getId(), a.getCode(), a.getName(), a.getCity(), a.isActive()))
+                .toList();
     }
 
-    public AirportDto addAirport(AirportDto request) {
+    @Transactional
+    public AirportResponse addAirport(AirportDto request) {
         String normalizedCode = request.code().trim().toUpperCase();
         if (repository.existsByCode(normalizedCode)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Airport already exists: " + normalizedCode);
         }
-        AirportDto toSave = new AirportDto(normalizedCode, request.name().trim(), request.city().trim());
-        return repository.save(toSave);
+        Airport saved = repository.save(new Airport(normalizedCode, request.name().trim(), request.city().trim()));
+        return new AirportResponse(saved.getId(), saved.getCode(), saved.getName(), saved.getCity(), saved.isActive());
     }
 }

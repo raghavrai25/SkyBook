@@ -1,6 +1,7 @@
 package com.skybook.airport.controller;
 
 import com.skybook.airport.dto.AirportDto;
+import com.skybook.airport.dto.AirportResponse;
 import com.skybook.airport.service.AirportService;
 import jakarta.validation.Valid;
 import java.util.List;
@@ -23,13 +24,13 @@ public class AirportController {
     }
 
     @GetMapping
-    public List<AirportDto> getAll() {
+    public List<AirportResponse> getAll() {
         return service.getAllAirports();
     }
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
-    public AirportDto create(@Valid @RequestBody AirportDto request) {
+    public AirportResponse create(@Valid @RequestBody AirportDto request) {
         return service.addAirport(request);
     }
 }
