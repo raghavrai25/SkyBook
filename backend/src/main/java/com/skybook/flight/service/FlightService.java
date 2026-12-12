@@ -11,9 +11,12 @@ import com.skybook.flight.entity.*;
 import com.skybook.flight.repository.*;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.time.Duration;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -107,6 +110,45 @@ public class FlightService {
                 .stream()
                 .map(fi -> toResponse(fi, flightSeatRepository.countByInstanceIdAndStatus(fi.getId(), "AVAILABLE")))
                 .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public List<ConnectingFlightResponse> searchConnecting(String origin, String destination, LocalDate date) {
+        String orig = origin.trim().toUpperCase();
+        String dest = destination.trim().toUpperCase();
+        OffsetDateTime start = date.atStartOfDay(IST).toOffsetDateTime();
+        OffsetDateTime end = date.plusDays(1).atStartOfDay(IST).toOffsetDateTime();
+
+        List<FlightInstance> leg1List = instanceRepository.findByOriginAndDepartureBetween(orig, start, end);
+        List<FlightInstance> leg2List = instanceRepository.findByDestinationAndDepartureBetween(dest, start, end.plusHours(12));
+
+        List<ConnectingFlightResponse> results = new ArrayList<>();
+        for (FlightInstance l1 : leg1List) {
+            String hub = l1.getFlight().getDestination().getCode();
+            if (hub.equals(dest)) continue; // skip direct flights
+
+            long l1Seats = flightSeatRepository.countByInstanceIdAndStatus(l1.getId(), "AVAILABLE");
+            if (l1Seats == 0) continue;
+
+            for (FlightInstance l2 : leg2List) {
+                if (!l2.getFlight().getSource().getCode().equals(hub)) continue;
+
+                long layoverMins = Duration.between(l1.getArrival(), l2.getDeparture()).toMinutes();
+                if (layoverMins < 45 || layoverMins > 360) continue; // 45m to 6h layover
+
+                long l2Seats = flightSeatRepository.countByInstanceIdAndStatus(l2.getId(), "AVAILABLE");
+                if (l2Seats == 0) continue;
+
+                BigDecimal totalFare = l1.getBaseFare().add(l2.getBaseFare());
+                results.add(new ConnectingFlightResponse(
+                        toResponse(l1, l1Seats),
+                        toResponse(l2, l2Seats),
+                        layoverMins,
+                        totalFare));
+            }
+        }
+        results.sort(Comparator.comparing(ConnectingFlightResponse::totalBaseFare));
+        return results;
     }
 
     @Transactional(readOnly = true)

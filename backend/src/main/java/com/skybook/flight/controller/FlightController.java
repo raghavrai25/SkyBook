@@ -45,6 +45,14 @@ public class FlightController {
         return service.searchDirect(origin, destination, date);
     }
 
+    @GetMapping("/flights/search-connecting")
+    public List<ConnectingFlightResponse> searchConnecting(
+            @RequestParam String origin,
+            @RequestParam String destination,
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date) {
+        return service.searchConnecting(origin, destination, date);
+    }
+
     @GetMapping("/flight-instances/{id}/seats")
     public List<FlightSeatResponse> seats(@PathVariable Long id) {
         return service.getSeatMap(id);
