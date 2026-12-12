@@ -2,6 +2,7 @@ package com.skybook.airport.controller;
 
 import com.skybook.airport.dto.AirportDto;
 import com.skybook.airport.service.AirportService;
+import jakarta.validation.Valid;
 import java.util.List;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -28,7 +29,7 @@ public class AirportController {
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
-    public AirportDto create(@RequestBody AirportDto request) {
+    public AirportDto create(@Valid @RequestBody AirportDto request) {
         return service.addAirport(request);
     }
 }
