@@ -17,7 +17,9 @@ import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -113,6 +115,35 @@ public class FlightService {
     }
 
     @Transactional(readOnly = true)
+    public List<Map<String, Object>> getFareCalendar(String origin, String destination, LocalDate centerDate) {
+        String orig = origin.trim().toUpperCase();
+        String dest = destination.trim().toUpperCase();
+        LocalDate startDate = centerDate.minusDays(2).isBefore(LocalDate.now(IST))
+                ? LocalDate.now(IST)
+                : centerDate.minusDays(2);
+
+        List<Map<String, Object>> days = new ArrayList<>();
+        for (int i = 0; i < 7; i++) {
+            LocalDate d = startDate.plusDays(i);
+            OffsetDateTime s = d.atStartOfDay(IST).toOffsetDateTime();
+            OffsetDateTime e = d.plusDays(1).atStartOfDay(IST).toOffsetDateTime();
+            List<FlightInstance> matches = instanceRepository.searchDirect(orig, dest, s, e);
+
+            BigDecimal minFare = matches.stream()
+                    .map(FlightInstance::getBaseFare)
+                    .min(Comparator.naturalOrder())
+                    .orElse(null);
+
+            Map<String, Object> cell = new LinkedHashMap<>();
+            cell.put("date", d.toString());
+            cell.put("minFare", minFare);
+            cell.put("flightCount", matches.size());
+            days.add(cell);
+        }
+        return days;
+    }
+
+    @Transactional(readOnly = true)
     public List<ConnectingFlightResponse> searchConnecting(String origin, String destination, LocalDate date) {
         String orig = origin.trim().toUpperCase();
         String dest = destination.trim().toUpperCase();
@@ -125,7 +156,7 @@ public class FlightService {
         List<ConnectingFlightResponse> results = new ArrayList<>();
         for (FlightInstance l1 : leg1List) {
             String hub = l1.getFlight().getDestination().getCode();
-            if (hub.equals(dest)) continue; // skip direct flights
+            if (hub.equals(dest)) continue;
 
             long l1Seats = flightSeatRepository.countByInstanceIdAndStatus(l1.getId(), "AVAILABLE");
             if (l1Seats == 0) continue;
@@ -134,7 +165,7 @@ public class FlightService {
                 if (!l2.getFlight().getSource().getCode().equals(hub)) continue;
 
                 long layoverMins = Duration.between(l1.getArrival(), l2.getDeparture()).toMinutes();
-                if (layoverMins < 45 || layoverMins > 360) continue; // 45m to 6h layover
+                if (layoverMins < 45 || layoverMins > 360) continue;
 
                 long l2Seats = flightSeatRepository.countByInstanceIdAndStatus(l2.getId(), "AVAILABLE");
                 if (l2Seats == 0) continue;
@@ -174,3 +205,4 @@ public class FlightService {
                 fi.getBaseFare(), fi.getStatus(), availableSeats);
     }
 }
+

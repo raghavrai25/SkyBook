@@ -1,17 +1,26 @@
 <!doctype html>
-<html lang="en" class="dark">
+<html lang="en">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>SkyBook — Precision Airline Reservation & Seat Inventory</title>
+    <title>SkyBook — Modern Aviation Booking</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap"
       rel="stylesheet"
     />
+    <script>
+      (function () {
+        const saved = localStorage.getItem("skybook_theme");
+        const prefersDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
+        if (saved === "dark" || (!saved && prefersDark)) {
+          document.documentElement.classList.add("dark");
+        }
+      })();
+    </script>
   </head>
-  <body class="bg-[#040712] text-slate-100 antialiased selection:bg-sky-500/30 selection:text-sky-200">
+  <body class="bg-[#F8FAFC] text-slate-900 antialiased selection:bg-blue-600/20 selection:text-blue-700 dark:bg-[#09090B] dark:text-zinc-100 dark:selection:bg-blue-500/30 dark:selection:text-blue-200">
     <div id="root"></div>
     <script type="module" src="/src/main.jsx"></script>
   </body>

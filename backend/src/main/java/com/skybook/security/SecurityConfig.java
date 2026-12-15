@@ -55,6 +55,7 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET,
                                 "/api/v1/airports",
                                 "/api/v1/flights/**",
+                        "/api/v1/weather/**",
                                 "/api/v1/flight-instances/**",
                                 "/api/v1/bookings/pnr/**").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/v1/airports").hasRole("ADMIN")

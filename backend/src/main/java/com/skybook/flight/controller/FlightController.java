@@ -6,6 +6,7 @@ import com.skybook.flight.service.FlightService;
 import jakarta.validation.Valid;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
@@ -45,6 +46,14 @@ public class FlightController {
         return service.searchDirect(origin, destination, date);
     }
 
+    @GetMapping("/flights/fare-calendar")
+    public List<Map<String, Object>> fareCalendar(
+            @RequestParam String origin,
+            @RequestParam String destination,
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date) {
+        return service.getFareCalendar(origin, destination, date);
+    }
+
     @GetMapping("/flights/search-connecting")
     public List<ConnectingFlightResponse> searchConnecting(
             @RequestParam String origin,
@@ -58,3 +67,4 @@ public class FlightController {
         return service.getSeatMap(id);
     }
 }
+

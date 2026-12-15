@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
 
 @theme {
   --font-display: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif;
@@ -9,49 +10,42 @@
 @layer base {
   body {
     font-family: var(--font-sans);
-    background-color: #040712;
-    background-image:
-      radial-gradient(ellipse 80% 50% at 15% -5%, rgba(56, 189, 248, 0.16), transparent 60%),
-      radial-gradient(ellipse 70% 45% at 85% 5%, rgba(99, 102, 241, 0.16), transparent 58%),
-      radial-gradient(ellipse 60% 40% at 50% 100%, rgba(245, 158, 11, 0.08), transparent 60%);
-    background-attachment: fixed;
     min-height: 100vh;
     overflow-x: hidden;
   }
 
-  select option {
-    background-color: #0b1124;
-    color: #f8fafc;
+  .dark select option {
+    background-color: #111216;
+    color: #f4f4f5;
   }
 }
 
-/* Subtle aviation radar grid overlay */
-.bg-radar-grid {
-  background-size: 36px 36px;
-  background-image:
-    linear-gradient(to right, rgba(148, 163, 184, 0.04) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(148, 163, 184, 0.04) 1px, transparent 1px);
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
 }
 
-/* Crisp SVG-style boarding pass barcode */
-.boarding-barcode {
-  height: 46px;
-  background: repeating-linear-gradient(
-    90deg,
-    #e2e8f0 0px,
-    #e2e8f0 2.5px,
-    transparent 2.5px,
-    transparent 5.5px,
-    #e2e8f0 5.5px,
-    #e2e8f0 7px,
-    transparent 7px,
-    transparent 10px,
-    #e2e8f0 10px,
-    #e2e8f0 14px,
-    transparent 14px,
-    transparent 17px
-  );
-  opacity: 0.88;
+/* Subtle editorial dot grid (Daylight + Obsidian Dark) */
+.bg-editorial-dots {
+  background-size: 24px 24px;
+  background-image: radial-gradient(rgba(15, 23, 42, 0.085) 1px, transparent 1px);
+}
+.dark .bg-editorial-dots {
+  background-image: radial-gradient(rgba(255, 255, 255, 0.07) 1px, transparent 1px);
+}
+
+/* Next-Gen Circular Radial Theme Wipe (Chrome / Edge / Safari 18+) */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
+::view-transition-old(root) {
+  z-index: 1;
+}
+
+::view-transition-new(root) {
+  z-index: 9999;
 }
 
 @media print {
@@ -65,6 +59,5 @@
   .printable-pass {
     position: fixed;
     inset: 1.5rem;
-    background: #0b1124 !important;
   }
 }

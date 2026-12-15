@@ -24,6 +24,12 @@ public class Airport {
     @Column(nullable = false, length = 100)
     private String city;
 
+    @Column
+    private Double latitude;
+
+    @Column
+    private Double longitude;
+
     @Column(nullable = false)
     private boolean active = true;
 
@@ -31,16 +37,28 @@ public class Airport {
     }
 
     public Airport(String code, String name, String city) {
+        this(code, name, city, null, null);
+    }
+
+    public Airport(String code, String name, String city, Double latitude, Double longitude) {
         this.code = code;
         this.name = name;
         this.city = city;
+        this.latitude = latitude;
+        this.longitude = longitude;
         this.active = true;
     }
 
     public Long getId() { return id; }
     public String getCode() { return code; }
     public String getName() { return name; }
+    public void setName(String name) { this.name = name; }
     public String getCity() { return city; }
+    public void setCity(String city) { this.city = city; }
+    public Double getLatitude() { return latitude; }
+    public void setLatitude(Double latitude) { this.latitude = latitude; }
+    public Double getLongitude() { return longitude; }
+    public void setLongitude(Double longitude) { this.longitude = longitude; }
     public boolean isActive() { return active; }
     public void setActive(boolean active) { this.active = active; }
 }
