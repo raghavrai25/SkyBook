@@ -8,6 +8,8 @@ import com.skybook.flight.entity.FlightSeat;
 import com.skybook.flight.repository.FlightInstanceRepository;
 import com.skybook.flight.repository.FlightSeatRepository;
 import com.skybook.flight.service.FlightService;
+import com.skybook.realtime.SeatStreamService;
+import com.skybook.system.FlightSearchCache;
 import com.skybook.user.entity.User;
 import com.skybook.user.repository.UserRepository;
 import java.math.BigDecimal;
@@ -30,6 +32,8 @@ public class BookingService {
     private final FlightInstanceRepository instanceRepository;
     private final FlightSeatRepository flightSeatRepository;
     private final UserRepository userRepository;
+    private final SeatStreamService seatStreamService;
+    private final FlightSearchCache searchCache;
 
     public BookingService(
             BookingRepository bookingRepository,
@@ -38,7 +42,9 @@ public class BookingService {
             RefundRepository refundRepository,
             FlightInstanceRepository instanceRepository,
             FlightSeatRepository flightSeatRepository,
-            UserRepository userRepository) {
+            UserRepository userRepository,
+            SeatStreamService seatStreamService,
+            FlightSearchCache searchCache) {
         this.bookingRepository = bookingRepository;
         this.passengerRepository = passengerRepository;
         this.bookingSeatRepository = bookingSeatRepository;
@@ -46,6 +52,8 @@ public class BookingService {
         this.instanceRepository = instanceRepository;
         this.flightSeatRepository = flightSeatRepository;
         this.userRepository = userRepository;
+        this.seatStreamService = seatStreamService;
+        this.searchCache = searchCache;
     }
 
     @Transactional
@@ -110,6 +118,9 @@ public class BookingService {
         }
         flightSeatRepository.saveAll(lockedSeats);
 
+        searchCache.evictAllAfterCommit();
+        seatStreamService.notifyAfterCommit(instance.getId(), "HELD", seatNumbers);
+
         return toResponse(booking, seatNumbers);
     }
 
@@ -129,7 +140,9 @@ public class BookingService {
         }
 
         List<FlightSeat> lockedSeats = flightSeatRepository.findByActiveBookingIdForUpdate(booking.getId());
+        List<String> releasedSeats = new ArrayList<>();
         for (FlightSeat fs : lockedSeats) {
+            releasedSeats.add(fs.getSeat().getSeatNumber());
             fs.setStatus("AVAILABLE");
             fs.setActiveBookingId(null);
             fs.setHoldExpiresAt(null);
@@ -157,6 +170,9 @@ public class BookingService {
         booking.setStatus("CANCELLED");
         booking.setExpiresAt(null);
         bookingRepository.save(booking);
+
+        searchCache.evictAllAfterCommit();
+        seatStreamService.notifyAfterCommit(booking.getInstance().getId(), "CANCELLED", releasedSeats);
 
         return new CancelBookingResponse(booking.getId(), booking.getPnr(), "CANCELLED", refundAmount, msg);
     }

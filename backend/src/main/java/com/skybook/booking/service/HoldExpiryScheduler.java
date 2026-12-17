@@ -6,7 +6,10 @@ import com.skybook.booking.repository.BookingRepository;
 import com.skybook.booking.repository.BookingSeatRepository;
 import com.skybook.flight.entity.FlightSeat;
 import com.skybook.flight.repository.FlightSeatRepository;
+import com.skybook.realtime.SeatStreamService;
+import com.skybook.system.FlightSearchCache;
 import java.time.OffsetDateTime;
+import java.util.ArrayList;
 import java.util.List;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -22,14 +25,20 @@ public class HoldExpiryScheduler {
     private final BookingRepository bookingRepository;
     private final BookingSeatRepository bookingSeatRepository;
     private final FlightSeatRepository flightSeatRepository;
+    private final SeatStreamService seatStreamService;
+    private final FlightSearchCache searchCache;
 
     public HoldExpiryScheduler(
             BookingRepository bookingRepository,
             BookingSeatRepository bookingSeatRepository,
-            FlightSeatRepository flightSeatRepository) {
+            FlightSeatRepository flightSeatRepository,
+            SeatStreamService seatStreamService,
+            FlightSearchCache searchCache) {
         this.bookingRepository = bookingRepository;
         this.bookingSeatRepository = bookingSeatRepository;
         this.flightSeatRepository = flightSeatRepository;
+        this.seatStreamService = seatStreamService;
+        this.searchCache = searchCache;
     }
 
     @Scheduled(fixedRate = 30000)
@@ -42,7 +51,9 @@ public class HoldExpiryScheduler {
 
         for (Booking booking : expiredBookings) {
             List<FlightSeat> lockedSeats = flightSeatRepository.findByActiveBookingIdForUpdate(booking.getId());
+            List<String> releasedSeats = new ArrayList<>();
             for (FlightSeat fs : lockedSeats) {
+                releasedSeats.add(fs.getSeat().getSeatNumber());
                 fs.setStatus("AVAILABLE");
                 fs.setActiveBookingId(null);
                 fs.setHoldExpiresAt(null);
@@ -59,7 +70,9 @@ public class HoldExpiryScheduler {
             booking.setExpiresAt(null);
             bookingRepository.save(booking);
 
+            seatStreamService.notifyAfterCommit(booking.getInstance().getId(), "EXPIRED", releasedSeats);
             log.info("Expired booking #{} and released {} seat(s)", booking.getId(), lockedSeats.size());
         }
+        searchCache.evictAllAfterCommit();
     }
 }

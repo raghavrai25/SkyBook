@@ -43,15 +43,17 @@ import {
   Copy,
   Check,
   Luggage,
+  FlaskConical,
+  Radio,
 } from "lucide-react";
-import { api } from "./api";
+import { api, getSeatStreamUrl } from "./api";
 import AviationCanvas from "./components/AviationCanvas";
 import PointerHud from "./components/PointerHud";
 import ThemeToggle from "./components/ThemeToggle";
 import IndiaRouteMap from "./components/IndiaRouteMap";
 import BoardingPass from "./components/BoardingPass";
+import EngineeringLabPage from "./components/EngineeringLabPage";
 
-// Unified frosted-glass surface classes synced across every page
 const GLASS_CARD =
   "rounded-3xl border border-slate-200/85 bg-white/78 shadow-xs backdrop-blur-xl dark:border-zinc-800/90 dark:bg-[#111216]/74";
 const GLASS_SUBCARD =
@@ -280,7 +282,6 @@ function ProfileDropdown({
             role="menu"
             className="absolute right-0 mt-2.5 w-72 origin-top-right overflow-hidden rounded-2xl border border-slate-200/90 bg-white/95 p-2 shadow-2xl shadow-slate-900/10 backdrop-blur-xl dark:border-zinc-800 dark:bg-[#111216]/95 dark:shadow-black/60"
           >
-            {/* Account Summary */}
             <div className="flex items-center gap-3 rounded-xl bg-slate-50/90 p-3 dark:bg-zinc-900/80">
               <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-slate-900 text-sm font-bold text-white dark:bg-white dark:text-zinc-950">
                 {initial}
@@ -320,7 +321,6 @@ function ProfileDropdown({
               </div>
             </div>
 
-            {/* Account Navigation */}
             <div className="mt-2 space-y-0.5 border-b border-slate-100 pb-2 dark:border-zinc-800/80">
               <button
                 type="button"
@@ -346,6 +346,18 @@ function ProfileDropdown({
                 <ChevronRight className="h-3.5 w-3.5 text-slate-400" />
               </button>
 
+              <button
+                type="button"
+                onClick={() => go("/lab")}
+                className="flex w-full items-center justify-between rounded-xl px-3 py-2 text-xs font-medium text-slate-700 transition hover:bg-slate-100/80 hover:text-slate-900 dark:text-zinc-200 dark:hover:bg-zinc-800/70 dark:hover:text-white"
+              >
+                <span className="flex items-center gap-2.5">
+                  <FlaskConical className="h-4 w-4 text-blue-600 dark:text-blue-400" />
+                  Engineering Lab
+                </span>
+                <ChevronRight className="h-3.5 w-3.5 text-slate-400" />
+              </button>
+
               {userRole === "ADMIN" && (
                 <button
                   type="button"
@@ -361,7 +373,6 @@ function ProfileDropdown({
               )}
             </div>
 
-            {/* Experience Preferences */}
             <div className="mt-2 space-y-1 border-b border-slate-100 pb-2 dark:border-zinc-800/80">
               <div className="px-3 py-1 text-[10px] font-semibold tracking-wider text-slate-400 uppercase dark:text-zinc-500">
                 Preferences
@@ -374,7 +385,7 @@ function ProfileDropdown({
               >
                 <span className="flex items-center gap-2.5">
                   <Layers className="h-4 w-4 text-slate-400 dark:text-zinc-500" />
-                  Ambient Airspace
+                  Ambient World Map
                 </span>
                 <span
                   className={`inline-flex h-5 w-9 items-center rounded-full p-0.5 transition-colors ${
@@ -412,7 +423,6 @@ function ProfileDropdown({
               </button>
             </div>
 
-            {/* Sign Out */}
             <div className="mt-1.5">
               <button
                 type="button"
@@ -534,6 +544,7 @@ function SkyBookShell() {
       label: "Flights",
     },
     { to: "/pnr", label: "Manage / PNR" },
+    { to: "/lab", label: "Lab" },
     ...(token ? [{ to: "/trips", label: "My Trips" }] : []),
     ...(userRole === "ADMIN" ? [{ to: "/admin", label: "Ops" }] : []),
   ];
@@ -652,6 +663,7 @@ function SkyBookShell() {
           />
           <Route path="/pnr" element={<PnrPage notify={notify} />} />
           <Route path="/pnr/:code" element={<PnrPage notify={notify} />} />
+          <Route path="/lab" element={<EngineeringLabPage token={token} notify={notify} />} />
           <Route
             path="/trips"
             element={<MyTripsPage token={token} openAuth={() => setAuthModal(true)} notify={notify} />}
@@ -700,6 +712,9 @@ function SkyBookShell() {
               <Crosshair className="h-3 w-3 text-blue-600 dark:text-blue-400" />
               Pointer HUD: {hudPointer ? "On" : "Off"}
             </button>
+            <Link to="/lab" className="hover:text-slate-900 dark:hover:text-white">
+              Engineering Lab
+            </Link>
             <Link to="/pnr" className="hover:text-slate-900 dark:hover:text-white">
               PNR Lookup
             </Link>
@@ -944,7 +959,6 @@ function HomePage({ airports }) {
 
   return (
     <main className="mx-auto max-w-7xl space-y-12 px-5 pt-9 pb-20">
-      {/* 1. Hero & Search Studio */}
       <section className="relative overflow-hidden rounded-[2rem] border border-slate-200/80 bg-white/74 px-6 py-11 text-center shadow-sm backdrop-blur-xl dark:border-zinc-800/90 dark:bg-[#111216]/70 sm:px-10 md:py-14">
         <div className="relative z-10 mx-auto max-w-5xl">
           <h1 className="text-4xl font-bold tracking-tight text-slate-900 sm:text-5xl lg:text-6xl dark:text-white">
@@ -955,7 +969,6 @@ function HomePage({ airports }) {
             Direct and 1-stop connections, transparent cabin pricing, and real-time seat locks—without the clutter.
           </p>
 
-          {/* Interactive Search Dock */}
           <div className="mt-8 rounded-3xl border border-slate-200/90 bg-white/95 p-3.5 shadow-xl shadow-slate-200/40 dark:border-zinc-800 dark:bg-[#0B0C10]/95 dark:shadow-black/40">
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-1 pb-3 text-xs dark:border-zinc-800/80">
               <div className="flex flex-wrap items-center gap-2">
@@ -1138,7 +1151,6 @@ function HomePage({ airports }) {
         </div>
       </section>
 
-      {/* 2. Official India GeoJSON Route Map + Departures Panel */}
       <section>
         <IndiaRouteMap
           airports={airports}
@@ -1153,7 +1165,6 @@ function HomePage({ airports }) {
         />
       </section>
 
-      {/* 3. Uniform Monochrome Editorial Corridors */}
       <section className="space-y-5">
         <div className="flex items-end justify-between">
           <div>
@@ -1223,7 +1234,7 @@ function HomePage({ airports }) {
   );
 }
 
-/* ==================== PAGE 2: FLIGHTS SEARCH (EXPLORE-SYNCED GLASS) ==================== */
+/* ==================== PAGE 2: FLIGHTS SEARCH ==================== */
 function FlightsPage({ airports, notify }) {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -1345,7 +1356,6 @@ function FlightsPage({ airports, notify }) {
 
   return (
     <main className="mx-auto max-w-7xl space-y-6 px-5 pt-8 pb-20">
-      {/* Unified Header + Frosted Search Bar */}
       <section className={`${GLASS_CARD} p-5 sm:p-6`}>
         <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
           <div>
@@ -1474,7 +1484,6 @@ function FlightsPage({ airports, notify }) {
         </div>
       </section>
 
-      {/* Round-Trip Switcher */}
       {tripType === "roundtrip" && (
         <div className="grid grid-cols-2 gap-3">
           <button
@@ -1515,7 +1524,6 @@ function FlightsPage({ airports, notify }) {
         </div>
       )}
 
-      {/* 7-Day Lowest Fare Strip */}
       {fareCalendar.length > 0 && (
         <div className="grid grid-cols-3 gap-2 sm:grid-cols-7">
           {fareCalendar.map((day) => {
@@ -1561,7 +1569,6 @@ function FlightsPage({ airports, notify }) {
         </div>
       )}
 
-      {/* Split: Left Filters + Right Results */}
       <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[260px_1fr]">
         <aside className={`sticky top-24 space-y-6 ${GLASS_CARD} p-5`}>
           <div className="flex items-center justify-between">
@@ -1944,7 +1951,7 @@ function CabinWindowPreview({ seat, departureIso }) {
   );
 }
 
-/* ==================== PAGE 3: BOOKING STUDIO (EXPLORE-SYNCED GLASS) ==================== */
+/* ==================== PAGE 3: BOOKING STUDIO (LIVE SSE SEAT SYNC) ==================== */
 function BookingStudioPage({ token, userName, openAuth, notify }) {
   const { instanceId } = useParams();
   const [searchParams] = useSearchParams();
@@ -1965,11 +1972,46 @@ function BookingStudioPage({ token, userName, openAuth, notify }) {
   const [secondsLeft, setSecondsLeft] = useState(0);
   const [idempotencyKey, setIdempotencyKey] = useState("");
   const [busy, setBusy] = useState(false);
+  const [sseLive, setSseLive] = useState(false);
+
+  const refreshSeatMap = () => {
+    api(`/flight-instances/${instanceId}/seats`)
+      .then((freshSeats) => {
+        setSeats(freshSeats);
+        // Drop any seat from local selection that became unavailable in another tab/session
+        setSelectedSeatIds((prev) =>
+          prev.filter((id) => {
+            const match = freshSeats.find((s) => s.flightSeatId === id);
+            return match && match.status === "AVAILABLE";
+          })
+        );
+      })
+      .catch((err) => notify(err.message, "error"));
+  };
 
   useEffect(() => {
-    api(`/flight-instances/${instanceId}/seats`)
-      .then(setSeats)
-      .catch((err) => notify(err.message, "error"));
+    refreshSeatMap();
+
+    const es = new EventSource(getSeatStreamUrl(instanceId));
+    es.addEventListener("connected", () => setSseLive(true));
+    es.addEventListener("seat-update", (evt) => {
+      try {
+        const payload = JSON.parse(evt.data);
+        const seatsLabel = (payload.seatNumbers || []).join(", ");
+        if (seatsLabel) {
+          notify(`Live seat update: ${seatsLabel} (${payload.reason})`);
+        }
+      } catch {
+        // ignore
+      }
+      refreshSeatMap();
+    });
+    es.onerror = () => setSseLive(false);
+
+    return () => {
+      es.close();
+      setSseLive(false);
+    };
   }, [instanceId]);
 
   useEffect(() => {
@@ -1981,7 +2023,7 @@ function BookingStudioPage({ token, userName, openAuth, notify }) {
         notify("Seat hold expired! Inventory automatically released.", "error");
         setActiveHold(null);
         setStep(1);
-        api(`/flight-instances/${instanceId}/seats`).then(setSeats).catch(() => {});
+        refreshSeatMap();
       }
     };
     tick();
@@ -2068,6 +2110,7 @@ function BookingStudioPage({ token, userName, openAuth, notify }) {
       notify("Seats locked for 5 minutes!");
     } catch (err) {
       notify(err.message, "error");
+      refreshSeatMap();
     } finally {
       setBusy(false);
     }
@@ -2106,7 +2149,6 @@ function BookingStudioPage({ token, userName, openAuth, notify }) {
 
   return (
     <main className="mx-auto max-w-6xl space-y-6 px-5 pt-8 pb-20">
-      {/* Unified Header Card */}
       <div className={`flex flex-wrap items-center justify-between gap-4 ${GLASS_CARD} p-5`}>
         <div className="flex items-center gap-3">
           <button
@@ -2117,11 +2159,23 @@ function BookingStudioPage({ token, userName, openAuth, notify }) {
             <ChevronLeft className="h-4 w-4" /> Back
           </button>
           <div>
-            <h1 className="text-xl font-bold text-slate-900 dark:text-white">
-              {flight
-                ? `${flight.flightNumber} · ${flight.origin} → ${flight.destination}`
-                : `Flight #${instanceId}`}
-            </h1>
+            <div className="flex items-center gap-2.5">
+              <h1 className="text-xl font-bold text-slate-900 dark:text-white">
+                {flight
+                  ? `${flight.flightNumber} · ${flight.origin} → ${flight.destination}`
+                  : `Flight #${instanceId}`}
+              </h1>
+              <span
+                className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                  sseLive
+                    ? "bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-300 dark:ring-emerald-500/30"
+                    : "bg-slate-100 text-slate-500 dark:bg-zinc-800 dark:text-zinc-400"
+                }`}
+              >
+                <Radio className="h-2.5 w-2.5" />
+                {sseLive ? "Live sync" : "Connecting"}
+              </span>
+            </div>
             <p className="text-xs text-slate-500 dark:text-zinc-400">
               {flight
                 ? `${formatShortDate(flight.departure)} · ${formatTime(flight.departure)} – ${formatTime(
@@ -2514,7 +2568,7 @@ function CabinSeat({ seat, isBiz, selected, onHover, onClick }) {
   );
 }
 
-/* ==================== PAGE 4: PUBLIC PNR LOOKUP (EXPLORE-SYNCED GLASS) ==================== */
+/* ==================== PAGE 4: PUBLIC PNR LOOKUP ==================== */
 function PnrPage({ notify }) {
   const { code } = useParams();
   const navigate = useNavigate();
@@ -2593,7 +2647,7 @@ function PnrPage({ notify }) {
   );
 }
 
-/* ==================== PAGE 5: MY TRIPS (EXPLORE-SYNCED GLASS) ==================== */
+/* ==================== PAGE 5: MY TRIPS ==================== */
 function MyTripsPage({ token, openAuth, notify }) {
   const [bookings, setBookings] = useState([]);
   const [selectedPass, setSelectedPass] = useState(null);
@@ -2751,7 +2805,7 @@ function MyTripsPage({ token, openAuth, notify }) {
   );
 }
 
-/* ==================== PAGE 6: ADMIN FLIGHT OPS (EXPLORE-SYNCED GLASS) ==================== */
+/* ==================== PAGE 6: ADMIN FLIGHT OPS ==================== */
 function AdminOpsPage({ token, userRole, airports, refreshAirports, notify }) {
   const [adminFlights, setAdminFlights] = useState([]);
   const [busy, setBusy] = useState(false);

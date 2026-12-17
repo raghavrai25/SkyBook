@@ -8,6 +8,8 @@ import com.skybook.payment.dto.PaymentResponse;
 import com.skybook.payment.dto.SimulatePaymentRequest;
 import com.skybook.payment.entity.Payment;
 import com.skybook.payment.repository.PaymentRepository;
+import com.skybook.realtime.SeatStreamService;
+import com.skybook.system.FlightSearchCache;
 import com.skybook.user.entity.User;
 import com.skybook.user.repository.UserRepository;
 import java.security.SecureRandom;
@@ -29,16 +31,22 @@ public class PaymentService {
     private final BookingRepository bookingRepository;
     private final FlightSeatRepository flightSeatRepository;
     private final UserRepository userRepository;
+    private final SeatStreamService seatStreamService;
+    private final FlightSearchCache searchCache;
 
     public PaymentService(
             PaymentRepository paymentRepository,
             BookingRepository bookingRepository,
             FlightSeatRepository flightSeatRepository,
-            UserRepository userRepository) {
+            UserRepository userRepository,
+            SeatStreamService seatStreamService,
+            FlightSearchCache searchCache) {
         this.paymentRepository = paymentRepository;
         this.bookingRepository = bookingRepository;
         this.flightSeatRepository = flightSeatRepository;
         this.userRepository = userRepository;
+        this.seatStreamService = seatStreamService;
+        this.searchCache = searchCache;
     }
 
     @Transactional
@@ -46,7 +54,6 @@ public class PaymentService {
         User user = userRepository.findByEmail(userEmail)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "User not found"));
 
-        // Idempotency check: return existing payment without charging again
         Optional<Payment> existing = paymentRepository.findByUserIdAndIdempotencyKey(user.getId(), req.idempotencyKey().trim());
         if (existing.isPresent()) {
             Payment p = existing.get();
@@ -66,11 +73,16 @@ public class PaymentService {
         }
 
         OffsetDateTime now = OffsetDateTime.now();
+        Long instanceId = booking.getInstance().getId();
         List<FlightSeat> heldSeats = flightSeatRepository.findByActiveBookingIdForUpdate(booking.getId());
+        List<String> seatNumbers = heldSeats.stream().map(fs -> fs.getSeat().getSeatNumber()).toList();
+
         if (booking.getExpiresAt() != null && booking.getExpiresAt().isBefore(now)) {
             releaseSeats(heldSeats);
             booking.setStatus("EXPIRED");
             bookingRepository.save(booking);
+            searchCache.evictAllAfterCommit();
+            seatStreamService.notifyAfterCommit(instanceId, "EXPIRED", seatNumbers);
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Booking hold has expired");
         }
 
@@ -80,10 +92,11 @@ public class PaymentService {
             booking.setStatus("FAILED");
             bookingRepository.save(booking);
             Payment failed = paymentRepository.save(new Payment(booking, user, txnId, req.idempotencyKey().trim(), booking.getTotalAmount(), "FAILED"));
+            searchCache.evictAllAfterCommit();
+            seatStreamService.notifyAfterCommit(instanceId, "PAYMENT_FAILED", seatNumbers);
             return new PaymentResponse(failed.getId(), booking.getId(), txnId, "FAILED", "FAILED", null, failed.getAmount());
         }
 
-        // Confirm booking & mark seats BOOKED
         String pnr = generateUniquePnr();
         booking.setPnr(pnr);
         booking.setStatus("CONFIRMED");
@@ -97,6 +110,9 @@ public class PaymentService {
         flightSeatRepository.saveAll(heldSeats);
 
         Payment success = paymentRepository.save(new Payment(booking, user, txnId, req.idempotencyKey().trim(), booking.getTotalAmount(), "SUCCESS"));
+        searchCache.evictAllAfterCommit();
+        seatStreamService.notifyAfterCommit(instanceId, "BOOKED", seatNumbers);
+
         return new PaymentResponse(success.getId(), booking.getId(), txnId, "SUCCESS", "CONFIRMED", pnr, success.getAmount());
     }
 

@@ -9,6 +9,7 @@ import com.skybook.airport.repository.AirportRepository;
 import com.skybook.flight.dto.*;
 import com.skybook.flight.entity.*;
 import com.skybook.flight.repository.*;
+import com.skybook.system.FlightSearchCache;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Duration;
@@ -35,6 +36,7 @@ public class FlightService {
     private final AirportRepository airportRepository;
     private final AircraftRepository aircraftRepository;
     private final SeatRepository seatRepository;
+    private final FlightSearchCache searchCache;
 
     public FlightService(
             FlightRepository flightRepository,
@@ -42,13 +44,15 @@ public class FlightService {
             FlightSeatRepository flightSeatRepository,
             AirportRepository airportRepository,
             AircraftRepository aircraftRepository,
-            SeatRepository seatRepository) {
+            SeatRepository seatRepository,
+            FlightSearchCache searchCache) {
         this.flightRepository = flightRepository;
         this.instanceRepository = instanceRepository;
         this.flightSeatRepository = flightSeatRepository;
         this.airportRepository = airportRepository;
         this.aircraftRepository = aircraftRepository;
         this.seatRepository = seatRepository;
+        this.searchCache = searchCache;
     }
 
     public static BigDecimal calculateSeatPrice(BigDecimal baseFare, String travelClass, String seatType) {
@@ -101,85 +105,100 @@ public class FlightService {
         List<FlightSeat> inventory = templateSeats.stream().map(s -> new FlightSeat(saved, s)).toList();
         flightSeatRepository.saveAll(inventory);
 
+        searchCache.evictAllAfterCommit();
         return toResponse(saved, inventory.size());
     }
 
     @Transactional(readOnly = true)
     public List<FlightInstanceResponse> searchDirect(String origin, String destination, LocalDate date) {
-        OffsetDateTime start = date.atStartOfDay(IST).toOffsetDateTime();
-        OffsetDateTime end = date.plusDays(1).atStartOfDay(IST).toOffsetDateTime();
-        return instanceRepository.searchDirect(origin.trim().toUpperCase(), destination.trim().toUpperCase(), start, end)
-                .stream()
-                .map(fi -> toResponse(fi, flightSeatRepository.countByInstanceIdAndStatus(fi.getId(), "AVAILABLE")))
-                .toList();
+        String orig = origin.trim().toUpperCase();
+        String dest = destination.trim().toUpperCase();
+        String cacheKey = "direct:" + orig + ":" + dest + ":" + date;
+
+        return searchCache.getOrCompute(cacheKey, () -> {
+            OffsetDateTime start = date.atStartOfDay(IST).toOffsetDateTime();
+            OffsetDateTime end = date.plusDays(1).atStartOfDay(IST).toOffsetDateTime();
+            return instanceRepository.searchDirect(orig, dest, start, end)
+                    .stream()
+                    .map(fi -> toResponse(fi, flightSeatRepository.countByInstanceIdAndStatus(fi.getId(), "AVAILABLE")))
+                    .toList();
+        });
     }
 
     @Transactional(readOnly = true)
     public List<Map<String, Object>> getFareCalendar(String origin, String destination, LocalDate centerDate) {
         String orig = origin.trim().toUpperCase();
         String dest = destination.trim().toUpperCase();
-        LocalDate startDate = centerDate.minusDays(2).isBefore(LocalDate.now(IST))
-                ? LocalDate.now(IST)
-                : centerDate.minusDays(2);
+        String cacheKey = "cal:" + orig + ":" + dest + ":" + centerDate;
 
-        List<Map<String, Object>> days = new ArrayList<>();
-        for (int i = 0; i < 7; i++) {
-            LocalDate d = startDate.plusDays(i);
-            OffsetDateTime s = d.atStartOfDay(IST).toOffsetDateTime();
-            OffsetDateTime e = d.plusDays(1).atStartOfDay(IST).toOffsetDateTime();
-            List<FlightInstance> matches = instanceRepository.searchDirect(orig, dest, s, e);
+        return searchCache.getOrCompute(cacheKey, () -> {
+            LocalDate startDate = centerDate.minusDays(2).isBefore(LocalDate.now(IST))
+                    ? LocalDate.now(IST)
+                    : centerDate.minusDays(2);
 
-            BigDecimal minFare = matches.stream()
-                    .map(FlightInstance::getBaseFare)
-                    .min(Comparator.naturalOrder())
-                    .orElse(null);
+            List<Map<String, Object>> days = new ArrayList<>();
+            for (int i = 0; i < 7; i++) {
+                LocalDate d = startDate.plusDays(i);
+                OffsetDateTime s = d.atStartOfDay(IST).toOffsetDateTime();
+                OffsetDateTime e = d.plusDays(1).atStartOfDay(IST).toOffsetDateTime();
+                List<FlightInstance> matches = instanceRepository.searchDirect(orig, dest, s, e);
 
-            Map<String, Object> cell = new LinkedHashMap<>();
-            cell.put("date", d.toString());
-            cell.put("minFare", minFare);
-            cell.put("flightCount", matches.size());
-            days.add(cell);
-        }
-        return days;
+                BigDecimal minFare = matches.stream()
+                        .map(FlightInstance::getBaseFare)
+                        .min(Comparator.naturalOrder())
+                        .orElse(null);
+
+                Map<String, Object> cell = new LinkedHashMap<>();
+                cell.put("date", d.toString());
+                cell.put("minFare", minFare);
+                cell.put("flightCount", matches.size());
+                days.add(cell);
+            }
+            return days;
+        });
     }
 
     @Transactional(readOnly = true)
     public List<ConnectingFlightResponse> searchConnecting(String origin, String destination, LocalDate date) {
         String orig = origin.trim().toUpperCase();
         String dest = destination.trim().toUpperCase();
-        OffsetDateTime start = date.atStartOfDay(IST).toOffsetDateTime();
-        OffsetDateTime end = date.plusDays(1).atStartOfDay(IST).toOffsetDateTime();
+        String cacheKey = "conn:" + orig + ":" + dest + ":" + date;
 
-        List<FlightInstance> leg1List = instanceRepository.findByOriginAndDepartureBetween(orig, start, end);
-        List<FlightInstance> leg2List = instanceRepository.findByDestinationAndDepartureBetween(dest, start, end.plusHours(12));
+        return searchCache.getOrCompute(cacheKey, () -> {
+            OffsetDateTime start = date.atStartOfDay(IST).toOffsetDateTime();
+            OffsetDateTime end = date.plusDays(1).atStartOfDay(IST).toOffsetDateTime();
 
-        List<ConnectingFlightResponse> results = new ArrayList<>();
-        for (FlightInstance l1 : leg1List) {
-            String hub = l1.getFlight().getDestination().getCode();
-            if (hub.equals(dest)) continue;
+            List<FlightInstance> leg1List = instanceRepository.findByOriginAndDepartureBetween(orig, start, end);
+            List<FlightInstance> leg2List = instanceRepository.findByDestinationAndDepartureBetween(dest, start, end.plusHours(12));
 
-            long l1Seats = flightSeatRepository.countByInstanceIdAndStatus(l1.getId(), "AVAILABLE");
-            if (l1Seats == 0) continue;
+            List<ConnectingFlightResponse> results = new ArrayList<>();
+            for (FlightInstance l1 : leg1List) {
+                String hub = l1.getFlight().getDestination().getCode();
+                if (hub.equals(dest)) continue;
 
-            for (FlightInstance l2 : leg2List) {
-                if (!l2.getFlight().getSource().getCode().equals(hub)) continue;
+                long l1Seats = flightSeatRepository.countByInstanceIdAndStatus(l1.getId(), "AVAILABLE");
+                if (l1Seats == 0) continue;
 
-                long layoverMins = Duration.between(l1.getArrival(), l2.getDeparture()).toMinutes();
-                if (layoverMins < 45 || layoverMins > 360) continue;
+                for (FlightInstance l2 : leg2List) {
+                    if (!l2.getFlight().getSource().getCode().equals(hub)) continue;
 
-                long l2Seats = flightSeatRepository.countByInstanceIdAndStatus(l2.getId(), "AVAILABLE");
-                if (l2Seats == 0) continue;
+                    long layoverMins = Duration.between(l1.getArrival(), l2.getDeparture()).toMinutes();
+                    if (layoverMins < 45 || layoverMins > 360) continue;
 
-                BigDecimal totalFare = l1.getBaseFare().add(l2.getBaseFare());
-                results.add(new ConnectingFlightResponse(
-                        toResponse(l1, l1Seats),
-                        toResponse(l2, l2Seats),
-                        layoverMins,
-                        totalFare));
+                    long l2Seats = flightSeatRepository.countByInstanceIdAndStatus(l2.getId(), "AVAILABLE");
+                    if (l2Seats == 0) continue;
+
+                    BigDecimal totalFare = l1.getBaseFare().add(l2.getBaseFare());
+                    results.add(new ConnectingFlightResponse(
+                            toResponse(l1, l1Seats),
+                            toResponse(l2, l2Seats),
+                            layoverMins,
+                            totalFare));
+                }
             }
-        }
-        results.sort(Comparator.comparing(ConnectingFlightResponse::totalBaseFare));
-        return results;
+            results.sort(Comparator.comparing(ConnectingFlightResponse::totalBaseFare));
+            return results;
+        });
     }
 
     @Transactional(readOnly = true)
@@ -205,4 +224,3 @@ public class FlightService {
                 fi.getBaseFare(), fi.getStatus(), availableSeats);
     }
 }
-
