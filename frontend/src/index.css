@@ -2,16 +2,30 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 @theme {
-  --font-display: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif;
-  --font-sans: "Inter", -apple-system, BlinkMacSystemFont, sans-serif;
-  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+  --font-display: "Geist", -apple-system, BlinkMacSystemFont, "Inter", sans-serif;
+  --font-sans: "Geist", "Inter", -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-mono: "Geist Mono", ui-monospace, SFMono-Regular, monospace;
 }
 
 @layer base {
+  html {
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+  }
+
   body {
     font-family: var(--font-sans);
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
     min-height: 100vh;
     overflow-x: hidden;
+  }
+
+  h1,
+  h2,
+  h3 {
+    font-family: var(--font-display);
+    letter-spacing: -0.025em;
   }
 
   .dark select option {
@@ -24,7 +38,6 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* Subtle editorial dot grid (Daylight + Obsidian Dark) */
 .bg-editorial-dots {
   background-size: 24px 24px;
   background-image: radial-gradient(rgba(15, 23, 42, 0.085) 1px, transparent 1px);
@@ -33,7 +46,7 @@
   background-image: radial-gradient(rgba(255, 255, 255, 0.07) 1px, transparent 1px);
 }
 
-/* Next-Gen Circular Radial Theme Wipe (Chrome / Edge / Safari 18+) */
+/* Circular Radial Theme Wipe */
 ::view-transition-old(root),
 ::view-transition-new(root) {
   animation: none;

@@ -4,11 +4,10 @@ import { geoMercator, geoPath } from "d3-geo";
 import {
   CloudSun,
   Wind,
-  Plane,
   AlertTriangle,
   Navigation,
-  Radio,
   ArrowRight,
+  ChevronRight,
 } from "lucide-react";
 import { api } from "../api";
 
@@ -22,14 +21,14 @@ const NETWORK_ROUTES = {
 };
 
 const FALLBACK_COORDS = {
-  DEL: { lat: 28.5562, lon: 77.1 },
-  BOM: { lat: 19.0896, lon: 72.8656 },
-  BLR: { lat: 13.1986, lon: 77.7066 },
-  HYD: { lat: 17.2403, lon: 78.4294 },
-  GOI: { lat: 15.3808, lon: 73.8314 },
-  CCU: { lat: 22.6547, lon: 88.4467 },
-  MAA: { lat: 12.9941, lon: 80.1709 },
-  AMD: { lat: 23.0772, lon: 72.6347 },
+  DEL: { lat: 28.5562, lon: 77.1, city: "New Delhi" },
+  BOM: { lat: 19.0896, lon: 72.8656, city: "Mumbai" },
+  BLR: { lat: 13.1986, lon: 77.7066, city: "Bengaluru" },
+  HYD: { lat: 17.2403, lon: 78.4294, city: "Hyderabad" },
+  GOI: { lat: 15.3808, lon: 73.8314, city: "Goa" },
+  CCU: { lat: 22.6547, lon: 88.4467, city: "Kolkata" },
+  MAA: { lat: 12.9941, lon: 80.1709, city: "Chennai" },
+  AMD: { lat: 23.0772, lon: 72.6347, city: "Ahmedabad" },
 };
 
 const LABEL_OFFSET = {
@@ -90,7 +89,6 @@ export default function IndiaRouteMap({
     };
   }, []);
 
-  // Project official GeoJSON & airport lat/lng using identical d3-geo Mercator math
   const { projection, statePaths } = useMemo(() => {
     if (!geoData) return { projection: null, statePaths: [] };
     const proj = geoMercator().fitExtent(
@@ -121,7 +119,7 @@ export default function IndiaRouteMap({
       const projected = projection ? projection([lon, lat]) : [230, 245];
       map[code] = {
         code,
-        city: match?.city || code,
+        city: match?.city || FALLBACK_COORDS[code].city || code,
         name: match?.name || code,
         lat,
         lon,
@@ -165,23 +163,23 @@ export default function IndiaRouteMap({
       : null;
 
   return (
-    <div className="grid grid-cols-1 items-stretch gap-7 rounded-3xl border border-slate-200/90 bg-white/95 p-5 shadow-sm backdrop-blur-md dark:border-zinc-800/90 dark:bg-[#111216]/95 lg:grid-cols-[1.05fr_0.95fr] lg:p-7">
-      {/* Left: Exact Official GeoJSON India Map */}
+    <div className="grid grid-cols-1 items-stretch gap-7 rounded-3xl border border-slate-200/90 bg-white/80 p-5 shadow-sm backdrop-blur-md dark:border-zinc-800/90 dark:bg-[#111216]/74 lg:grid-cols-[1.05fr_0.95fr] lg:p-7">
+      {/* Left: Official GeoJSON India Route Map */}
       <div className="relative flex flex-col justify-between overflow-hidden rounded-2xl border border-slate-200/80 bg-[#F4F7FB]/90 p-4 dark:border-zinc-800 dark:bg-[#0B0C10]/90">
         <div className="mb-1 flex flex-wrap items-center justify-between gap-2 px-1">
-          <span className="inline-flex items-center gap-1.5 font-mono text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-zinc-400">
+          <span className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-500 dark:text-zinc-400">
             <Navigation className="h-3.5 w-3.5 text-blue-600 dark:text-blue-400" />
-            Indian Airspace • Live GeoJSON
+            Route Network • India
           </span>
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700 shadow-xs ring-1 ring-slate-200/80 dark:bg-zinc-900 dark:text-zinc-200 dark:ring-zinc-700/80">
-            <span className="h-2 w-2 animate-pulse rounded-full bg-emerald-500" />
-            Hub: {originNode.city}
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-white px-2.5 py-1 text-xs font-medium text-slate-700 shadow-xs ring-1 ring-slate-200/80 dark:bg-zinc-900 dark:text-zinc-200 dark:ring-zinc-700/80">
+            <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+            {originNode.city}
           </span>
         </div>
 
         {!projection ? (
-          <div className="flex h-[390px] items-center justify-center font-mono text-xs text-slate-400 dark:text-zinc-500">
-            Loading official India map geometry...
+          <div className="flex h-[390px] items-center justify-center text-xs text-slate-400 dark:text-zinc-500">
+            Loading India route map...
           </div>
         ) : (
           <svg viewBox="0 0 460 490" className="mx-auto h-[380px] w-full max-w-[440px] sm:h-[430px]">
@@ -196,7 +194,6 @@ export default function IndiaRouteMap({
               </filter>
             </defs>
 
-            {/* Official States & UTs Polygons (Complete J&K, Ladakh, Islands, Seven Sisters) */}
             <g>
               {statePaths.map((region) => (
                 <path
@@ -211,7 +208,6 @@ export default function IndiaRouteMap({
               ))}
             </g>
 
-            {/* Animated Curved Flight Arcs */}
             {destinations.map((destCode, idx) => {
               const target = hubPoints[destCode];
               const midX = (originNode.x + target.x) / 2 + (idx % 2 === 0 ? -14 : 14);
@@ -228,18 +224,17 @@ export default function IndiaRouteMap({
                     d={pathD}
                     fill="none"
                     stroke="url(#routeArcGrad)"
-                    strokeWidth={isHighlighted ? "2.8" : "1.7"}
+                    strokeWidth={isHighlighted ? "2.6" : "1.6"}
                     strokeDasharray={isHighlighted ? "none" : "4 5"}
-                    opacity={isHighlighted ? 1 : 0.78}
+                    opacity={isHighlighted ? 1 : 0.72}
                   />
-                  <circle r={isHighlighted ? "3.8" : "2.6"} fill="#38BDF8" filter="url(#jetGlow)">
-                    <animateMotion dur={`${2.5 + idx * 0.45}s`} repeatCount="indefinite" path={pathD} />
+                  <circle r={isHighlighted ? "3.6" : "2.4"} fill="#38BDF8" filter="url(#jetGlow)">
+                    <animateMotion dur={`${2.6 + idx * 0.45}s`} repeatCount="indefinite" path={pathD} />
                   </circle>
                 </g>
               );
             })}
 
-            {/* Airport Hub Pins on Exact Real Coordinates */}
             {Object.values(hubPoints).map((node) => {
               const isOrigin = node.code === activeOrigin;
               const isDest = destinations.includes(node.code);
@@ -257,15 +252,15 @@ export default function IndiaRouteMap({
                   onMouseLeave={() => setHoveredDest(null)}
                 >
                   {isOrigin && (
-                    <circle cx={node.x} cy={node.y} r="13" fill="#2563EB" opacity="0.22">
-                      <animate attributeName="r" values="9;17;9" dur="2.3s" repeatCount="indefinite" />
-                      <animate attributeName="opacity" values="0.3;0.05;0.3" dur="2.3s" repeatCount="indefinite" />
+                    <circle cx={node.x} cy={node.y} r="13" fill="#2563EB" opacity="0.2">
+                      <animate attributeName="r" values="9;16;9" dur="2.4s" repeatCount="indefinite" />
+                      <animate attributeName="opacity" values="0.28;0.05;0.28" dur="2.4s" repeatCount="indefinite" />
                     </circle>
                   )}
                   <circle
                     cx={node.x}
                     cy={node.y}
-                    r={isOrigin ? "5.8" : isDest ? "4.5" : "3"}
+                    r={isOrigin ? "5.6" : isDest ? "4.4" : "3"}
                     className={
                       isOrigin
                         ? "fill-blue-600 stroke-white dark:fill-blue-400 dark:stroke-zinc-950"
@@ -279,7 +274,7 @@ export default function IndiaRouteMap({
                     x={node.x + offset.dx}
                     y={node.y + offset.dy}
                     textAnchor={offset.anchor}
-                    className={`select-none font-mono text-[11px] font-bold ${
+                    className={`select-none font-sans text-[11px] font-semibold tracking-tight ${
                       isOrigin
                         ? "fill-blue-700 dark:fill-blue-400"
                         : isDest
@@ -295,45 +290,40 @@ export default function IndiaRouteMap({
           </svg>
         )}
 
-        {/* Great-Circle Distance / Hovered State Telemetry Bar */}
         <div className="mt-1 flex min-h-[28px] items-center justify-center">
           {hoveredInfo ? (
             <motion.div
               initial={{ opacity: 0, y: 4 }}
               animate={{ opacity: 1, y: 0 }}
-              className="inline-flex items-center gap-2 rounded-full border border-blue-200 bg-white px-3.5 py-1 font-mono text-[11px] font-semibold text-blue-700 shadow-xs dark:border-blue-500/30 dark:bg-zinc-900 dark:text-blue-300"
+              className="inline-flex items-center gap-2 rounded-full border border-slate-200 bg-white px-3.5 py-1 text-xs font-medium text-slate-700 shadow-xs dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200"
             >
-              <span>
-                {activeOrigin} → {hoveredInfo.dest.code}
+              <span className="font-semibold text-slate-900 dark:text-white">
+                {originNode.city} → {hoveredInfo.dest.city}
               </span>
-              <span className="text-slate-300 dark:text-zinc-700">•</span>
-              <span>{hoveredInfo.km.toLocaleString("en-IN")} km</span>
-              <span className="text-slate-300 dark:text-zinc-700">•</span>
-              <span>Click to open fares</span>
+              <span className="text-slate-300 dark:text-zinc-700">·</span>
+              <span className="tabular-nums">{hoveredInfo.km.toLocaleString("en-IN")} km</span>
             </motion.div>
           ) : hoveredState ? (
-            <span className="font-mono text-[11px] font-semibold text-slate-600 dark:text-zinc-300">
-              Airspace Sector: {hoveredState}
-            </span>
+            <span className="text-xs font-medium text-slate-500 dark:text-zinc-400">{hoveredState}</span>
           ) : (
-            <span className="font-mono text-[11px] text-slate-500 dark:text-zinc-400">
-              Hover any hub pin for real distance • Click to search route
+            <span className="text-xs text-slate-400 dark:text-zinc-500">
+              Hover a city for distance, or click to view fares
             </span>
           )}
         </div>
       </div>
 
-      {/* Right: Unified Hub Switcher + Live Weather + Airport Split-Flap Departure Board */}
+      {/* Right: Clean Hub Switcher, Weather & Refined Departures List */}
       <div className="flex flex-col justify-between gap-5">
         <div className="space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-end justify-between gap-3">
             <div>
-              <p className="inline-flex items-center gap-1.5 font-mono text-[11px] font-semibold uppercase tracking-wider text-blue-600 dark:text-blue-400">
-                <Radio className="h-3.5 w-3.5 animate-pulse" />
-                Live Hub Command Deck
+              <p className="text-xs font-medium text-slate-500 dark:text-zinc-400">
+                Origin Hub
               </p>
-              <h2 className="mt-0.5 font-[var(--font-display)] text-2xl font-bold tracking-tight text-slate-900 dark:text-white">
-                {originNode.city} ({activeOrigin})
+              <h2 className="mt-0.5 text-2xl font-bold tracking-tight text-slate-900 dark:text-white">
+                {originNode.city}{" "}
+                <span className="font-normal text-slate-400 dark:text-zinc-500">{activeOrigin}</span>
               </h2>
             </div>
 
@@ -343,10 +333,10 @@ export default function IndiaRouteMap({
                   key={code}
                   type="button"
                   onClick={() => onSelectOrigin(code)}
-                  className={`rounded-full px-3 py-1 font-mono text-xs font-semibold transition ${
+                  className={`rounded-full px-3 py-1 text-xs font-semibold transition ${
                     activeOrigin === code
                       ? "bg-slate-900 text-white shadow-xs dark:bg-white dark:text-zinc-950"
-                      : "border border-slate-200 bg-slate-50 text-slate-600 hover:border-slate-300 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-400 dark:hover:text-white"
+                      : "border border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:text-slate-900 dark:border-zinc-800 dark:bg-zinc-900/70 dark:text-zinc-400 dark:hover:border-zinc-700 dark:hover:text-white"
                   }`}
                 >
                   {code}
@@ -355,93 +345,126 @@ export default function IndiaRouteMap({
             </div>
           </div>
 
+          {/* Clean Weather Strip */}
           {weather && (
-            <div className="flex items-center justify-between rounded-2xl border border-slate-200/80 bg-slate-50/90 px-4 py-3 dark:border-zinc-800 dark:bg-zinc-900/70">
+            <div className="flex items-center justify-between rounded-2xl border border-slate-200/80 bg-slate-50/80 px-4 py-3 dark:border-zinc-800/90 dark:bg-zinc-900/50">
               <div className="flex items-center gap-3">
-                <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-white text-blue-600 shadow-xs ring-1 ring-slate-200/70 dark:bg-zinc-800 dark:text-blue-400 dark:ring-zinc-700">
+                <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-white text-slate-700 shadow-xs ring-1 ring-slate-200/70 dark:bg-zinc-800 dark:text-zinc-200 dark:ring-zinc-700">
                   <CloudSun className="h-4.5 w-4.5" />
                 </div>
                 <div>
-                  <div className="text-[11px] font-medium text-slate-500 dark:text-zinc-400">
-                    Live METAR Weather ({weather.iata})
+                  <div className="text-xs text-slate-500 dark:text-zinc-400">
+                    Current weather in {originNode.city}
                   </div>
                   <div className="text-sm font-semibold text-slate-900 dark:text-white">
-                    {Math.round(weather.temperatureC)}°C • {weather.condition}
+                    {Math.round(weather.temperatureC)}°C · {weather.condition}
                   </div>
                 </div>
               </div>
               <div className="text-right">
-                <div className="inline-flex items-center gap-1 font-mono text-xs text-slate-600 dark:text-zinc-300">
-                  <Wind className="h-3.5 w-3.5 text-slate-400" />
+                <div className="inline-flex items-center gap-1 text-xs font-medium tabular-nums text-slate-600 dark:text-zinc-300">
+                  <Wind className="h-3.5 w-3.5 text-slate-400 dark:text-zinc-500" />
                   {weather.windKmh} km/h
                 </div>
                 {weather.adverse ? (
-                  <div className="mt-0.5 flex items-center justify-end gap-1 text-[11px] font-semibold text-amber-600 dark:text-amber-400">
-                    <AlertTriangle className="h-3 w-3" /> Weather Advisory
+                  <div className="mt-0.5 flex items-center justify-end gap-1 text-[11px] font-medium text-amber-600 dark:text-amber-400">
+                    <AlertTriangle className="h-3 w-3" /> Weather advisory
                   </div>
                 ) : (
                   <div className="mt-0.5 text-[11px] font-medium text-emerald-600 dark:text-emerald-400">
-                    Clear Departures
+                    On-time conditions
                   </div>
                 )}
               </div>
             </div>
           )}
 
-          {/* Airport Split-Flap Live Departure Board */}
-          <div className="overflow-hidden rounded-2xl border border-slate-200/90 bg-slate-950 text-slate-100 shadow-inner dark:border-zinc-800">
-            <div className="flex items-center justify-between border-b border-zinc-800 bg-zinc-900/90 px-4 py-2.5 font-mono text-[10px] font-bold uppercase tracking-[0.16em] text-zinc-400">
-              <span>DEPARTURES BOARD • {activeOrigin}</span>
-              <span className="text-emerald-400">● LIVE DB</span>
+          {/* Redesigned Minimalist Airline Departures Card (No AI Neon / No Hacker Mono) */}
+          <div className="overflow-hidden rounded-2xl border border-slate-200/90 bg-white dark:border-zinc-800/90 dark:bg-[#14151A]">
+            <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3 dark:border-zinc-800/80">
+              <span className="text-xs font-semibold text-slate-700 dark:text-zinc-200">
+                Scheduled Departures
+              </span>
+              <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-slate-500 dark:text-zinc-400">
+                <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                Live schedule
+              </span>
             </div>
 
-            <div className="divide-y divide-zinc-800/80">
+            <div className="divide-y divide-slate-100 dark:divide-zinc-800/75">
               {loadingBoard ? (
-                <div className="px-4 py-8 text-center font-mono text-xs text-zinc-500">
-                  SYNCING FLIGHT SCHEDULE...
+                <div className="space-y-3 p-4">
+                  {[1, 2, 3, 4].map((n) => (
+                    <div
+                      key={n}
+                      className="h-11 animate-pulse rounded-xl bg-slate-100 dark:bg-zinc-800/60"
+                    />
+                  ))}
                 </div>
               ) : liveDepartures.length === 0 ? (
-                <div className="px-4 py-8 text-center font-mono text-xs text-zinc-500">
-                  NO DIRECT DEPARTURES FOR THIS DATE
+                <div className="px-4 py-10 text-center text-xs text-slate-500 dark:text-zinc-400">
+                  No direct departures available for this date.
                 </div>
               ) : (
                 <AnimatePresence mode="popLayout">
-                  {liveDepartures.slice(0, 5).map((f, i) => (
-                    <motion.div
-                      key={`${activeOrigin}-${f.id}`}
-                      initial={{ opacity: 0, rotateX: -75 }}
-                      animate={{ opacity: 1, rotateX: 0 }}
-                      exit={{ opacity: 0, rotateX: 60 }}
-                      transition={{ duration: 0.32, delay: i * 0.05 }}
-                      onMouseEnter={() => setHoveredDest(f.destination)}
-                      onMouseLeave={() => setHoveredDest(null)}
-                      onClick={() => onBookFlight(f)}
-                      className="group flex cursor-pointer items-center justify-between gap-3 px-4 py-3 transition hover:bg-zinc-900"
-                    >
-                      <div className="flex items-center gap-3">
-                        <span className="rounded bg-zinc-800 px-2 py-1 font-mono text-xs font-bold tracking-wider text-amber-300">
-                          {f.flightNumber}
-                        </span>
-                        <div>
-                          <div className="flex items-center gap-1.5 font-mono text-xs font-bold text-white">
-                            {f.origin} <Plane className="h-3 w-3 text-sky-400" /> {f.destination}
+                  {liveDepartures.slice(0, 5).map((f, i) => {
+                    const destCity = hubPoints[f.destination]?.city || f.destination;
+                    return (
+                      <motion.div
+                        key={`${activeOrigin}-${f.id}`}
+                        initial={{ opacity: 0, y: 6 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        exit={{ opacity: 0, y: -4 }}
+                        transition={{ duration: 0.2, delay: i * 0.03 }}
+                        onMouseEnter={() => setHoveredDest(f.destination)}
+                        onMouseLeave={() => setHoveredDest(null)}
+                        onClick={() => onBookFlight(f)}
+                        className="group flex cursor-pointer items-center justify-between gap-4 px-4 py-3.5 transition-colors hover:bg-slate-50/90 dark:hover:bg-zinc-800/45"
+                      >
+                        {/* Left: Clean Time + Route Hierarchy */}
+                        <div className="flex items-center gap-3.5">
+                          <div className="w-[70px] shrink-0">
+                            <div className="text-sm font-semibold tabular-nums text-slate-900 dark:text-white">
+                              {formatTime(f.departure)}
+                            </div>
+                            <div className="mt-0.5 font-mono text-[11px] font-medium text-slate-400 dark:text-zinc-500">
+                              {f.flightNumber}
+                            </div>
                           </div>
-                          <div className="font-mono text-[10px] text-zinc-400">
-                            {formatTime(f.departure)} • {f.availableSeats} seats open
+
+                          <div className="h-7 w-px bg-slate-200/80 dark:bg-zinc-800" />
+
+                          <div>
+                            <div className="flex items-center gap-1.5 text-sm font-semibold text-slate-900 dark:text-zinc-100">
+                              <span>{destCity}</span>
+                              <span className="text-xs font-medium text-slate-400 dark:text-zinc-500">
+                                ({f.destination})
+                              </span>
+                            </div>
+                            <div className="mt-0.5 flex items-center gap-1.5 text-xs text-slate-500 dark:text-zinc-400">
+                              <span>Non-stop</span>
+                              <span>·</span>
+                              <span className="tabular-nums">{f.availableSeats} seats left</span>
+                            </div>
                           </div>
                         </div>
-                      </div>
 
-                      <div className="flex items-center gap-3">
-                        <span className="font-mono text-xs font-bold tabular-nums text-emerald-400">
-                          ₹{Math.round(f.baseFare)}
-                        </span>
-                        <span className="inline-flex items-center gap-1 rounded-lg bg-blue-600/20 px-2.5 py-1 font-mono text-[10px] font-bold text-sky-300 transition group-hover:bg-blue-600 group-hover:text-white">
-                          BOOK <ArrowRight className="h-3 w-3" />
-                        </span>
-                      </div>
-                    </motion.div>
-                  ))}
+                        {/* Right: Clean Neutral Price + Subtle Action */}
+                        <div className="flex items-center gap-3">
+                          <div className="text-right">
+                            <div className="text-sm font-semibold tabular-nums text-slate-900 dark:text-white">
+                              ₹{Math.round(Number(f.baseFare)).toLocaleString("en-IN")}
+                            </div>
+                          </div>
+
+                          <span className="inline-flex h-8 items-center gap-0.5 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-medium text-slate-700 transition group-hover:border-slate-900 group-hover:bg-slate-900 group-hover:text-white dark:border-zinc-700/80 dark:bg-zinc-900 dark:text-zinc-200 dark:group-hover:border-white dark:group-hover:bg-white dark:group-hover:text-zinc-950">
+                            Book
+                            <ChevronRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" />
+                          </span>
+                        </div>
+                      </motion.div>
+                    );
+                  })}
                 </AnimatePresence>
               )}
             </div>
