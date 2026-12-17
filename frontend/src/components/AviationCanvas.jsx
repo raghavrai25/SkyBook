@@ -1,9 +1,29 @@
 import { useEffect, useRef } from "react";
+import { geoMercator, geoPath } from "d3-geo";
+import { feature } from "topojson-client";
+import land110m from "world-atlas/land-110m.json";
 
-const SECTOR_CODES = [
-  "DEL", "BOM", "BLR", "HYD", "CCU", "MAA",
-  "GOI", "AMD", "JAI", "SXR", "COK", "PNQ",
-  "GAU", "IXC", "LKO", "VNS", "BBI", "TRV",
+// 5 well-spaced global routes across the full screen (not cluttered, bigger planes)
+const GLOBAL_ROUTES = [
+  { from: [-73.78, 40.64], to: [-0.45, 51.47], progress: 0.15, speed: 0.00055, scale: 1.55, arcLift: 0.24 }, // JFK -> LHR
+  { from: [77.1, 28.56], to: [-0.45, 51.47], progress: 0.58, speed: 0.00052, scale: 1.65, arcLift: 0.26 }, // DEL -> LHR
+  { from: [72.87, 19.09], to: [139.78, 35.55], progress: 0.32, speed: 0.0005, scale: 1.6, arcLift: 0.22 }, // BOM -> HND
+  { from: [77.71, 13.2], to: [151.18, -33.95], progress: 0.76, speed: 0.00046, scale: 1.58, arcLift: 0.2 }, // BLR -> SYD
+  { from: [-118.4, 33.94], to: [-46.47, -23.43], progress: 0.44, speed: 0.00048, scale: 1.52, arcLift: 0.2 }, // LAX -> GRU
+];
+
+const HUB_CITIES = [
+  { code: "DEL", coords: [77.1, 28.56] },
+  { code: "BOM", coords: [72.87, 19.09] },
+  { code: "BLR", coords: [77.71, 13.2] },
+  { code: "LHR", coords: [-0.45, 51.47] },
+  { code: "DXB", coords: [55.36, 25.25] },
+  { code: "SIN", coords: [103.99, 1.36] },
+  { code: "HND", coords: [139.78, 35.55] },
+  { code: "SYD", coords: [151.18, -33.95] },
+  { code: "JFK", coords: [-73.78, 40.64] },
+  { code: "LAX", coords: [-118.4, 33.94] },
+  { code: "GRU", coords: [-46.47, -23.43] },
 ];
 
 function quadPoint(p0, cp, p1, t) {
@@ -20,70 +40,69 @@ function quadAngle(p0, cp, p1, t) {
   return Math.atan2(dy, dx);
 }
 
-// Crisp top-down commercial jetliner silhouette oriented along +X
-function drawJetliner(ctx, x, y, heading, isDark, scale = 1) {
+// Bigger, crisp commercial jetliner silhouette oriented along +X
+function drawJetliner(ctx, x, y, heading, isDark, scale) {
   ctx.save();
   ctx.translate(x, y);
   ctx.rotate(heading);
   ctx.scale(scale, scale);
 
-  // Soft atmospheric glow around fuselage
-  const halo = ctx.createRadialGradient(0, 0, 1, 0, 0, 18);
-  halo.addColorStop(0, isDark ? "rgba(125, 211, 252, 0.34)" : "rgba(37, 99, 235, 0.22)");
+  // Soft glow around aircraft
+  const halo = ctx.createRadialGradient(0, 0, 1, 0, 0, 17);
+  halo.addColorStop(0, isDark ? "rgba(125, 211, 252, 0.28)" : "rgba(37, 99, 235, 0.16)");
   halo.addColorStop(1, "rgba(56, 189, 248, 0)");
   ctx.fillStyle = halo;
   ctx.beginPath();
-  ctx.arc(0, 0, 18, 0, Math.PI * 2);
+  ctx.arc(0, 0, 17, 0, Math.PI * 2);
   ctx.fill();
 
-  const bodyColor = isDark ? "#E0F2FE" : "#1E40AF";
-  const wingShade = isDark ? "#7DD3FC" : "#2563EB";
+  const bodyColor = isDark ? "rgba(224, 242, 254, 0.85)" : "rgba(30, 64, 175, 0.72)";
+  const wingColor = isDark ? "rgba(125, 211, 252, 0.78)" : "rgba(59, 130, 246, 0.65)";
 
   // Swept main wings
-  ctx.fillStyle = wingShade;
+  ctx.fillStyle = wingColor;
   ctx.beginPath();
-  ctx.moveTo(3.2, -1.1);
-  ctx.lineTo(-2.6, -10.8);
-  ctx.lineTo(-4.3, -10.4);
-  ctx.lineTo(-1.0, -1.1);
-  ctx.lineTo(-1.0, 1.1);
-  ctx.lineTo(-4.3, 10.4);
-  ctx.lineTo(-2.6, 10.8);
-  ctx.lineTo(3.2, 1.1);
+  ctx.moveTo(3.4, -1.1);
+  ctx.lineTo(-2.8, -11.4);
+  ctx.lineTo(-4.6, -10.8);
+  ctx.lineTo(-1.1, -1.1);
+  ctx.lineTo(-1.1, 1.1);
+  ctx.lineTo(-4.6, 10.8);
+  ctx.lineTo(-2.8, 11.4);
+  ctx.lineTo(3.4, 1.1);
   ctx.closePath();
   ctx.fill();
 
   // Horizontal tail stabilizers
   ctx.beginPath();
-  ctx.moveTo(-6.2, -0.8);
-  ctx.lineTo(-9.6, -4.4);
-  ctx.lineTo(-10.5, -4.0);
-  ctx.lineTo(-8.8, -0.7);
-  ctx.lineTo(-8.8, 0.7);
-  ctx.lineTo(-10.5, 4.0);
-  ctx.lineTo(-9.6, 4.4);
-  ctx.lineTo(-6.2, 0.8);
+  ctx.moveTo(-6.4, -0.85);
+  ctx.lineTo(-10.0, -4.6);
+  ctx.lineTo(-11.0, -4.1);
+  ctx.lineTo(-9.1, -0.75);
+  ctx.lineTo(-9.1, 0.75);
+  ctx.lineTo(-11.0, 4.1);
+  ctx.lineTo(-10.0, 4.6);
+  ctx.lineTo(-6.4, 0.85);
   ctx.closePath();
   ctx.fill();
 
-  // Fuselage (sleek nose-to-tail body)
+  // Fuselage
   ctx.fillStyle = bodyColor;
   ctx.beginPath();
-  ctx.moveTo(11.2, 0);
-  ctx.quadraticCurveTo(8.5, -1.45, 4.5, -1.35);
-  ctx.lineTo(-7.2, -1.05);
-  ctx.lineTo(-10.8, 0);
-  ctx.lineTo(-7.2, 1.05);
-  ctx.lineTo(4.5, 1.35);
-  ctx.quadraticCurveTo(8.5, 1.45, 11.2, 0);
+  ctx.moveTo(11.8, 0);
+  ctx.quadraticCurveTo(8.8, -1.5, 4.8, -1.4);
+  ctx.lineTo(-7.6, -1.05);
+  ctx.lineTo(-11.3, 0);
+  ctx.lineTo(-7.6, 1.05);
+  ctx.lineTo(4.8, 1.4);
+  ctx.quadraticCurveTo(8.8, 1.5, 11.8, 0);
   ctx.closePath();
   ctx.fill();
 
-  // Twin wing-mounted engine pods
-  ctx.fillStyle = bodyColor;
+  // Twin engine pods
   ctx.beginPath();
-  ctx.ellipse(0.6, -3.7, 1.6, 0.65, 0, 0, Math.PI * 2);
-  ctx.ellipse(0.6, 3.7, 1.6, 0.65, 0, 0, Math.PI * 2);
+  ctx.ellipse(0.6, -3.9, 1.7, 0.68, 0, 0, Math.PI * 2);
+  ctx.ellipse(0.6, 3.9, 1.7, 0.68, 0, 0, Math.PI * 2);
   ctx.fill();
 
   ctx.restore();
@@ -99,55 +118,134 @@ export default function AviationCanvas({ enabled = true }) {
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
 
     const ctx = canvas.getContext("2d");
-    let animId;
+    const worldLand = feature(land110m, land110m.objects.land);
+
+    // Offscreen canvas for caching the full-screen world map (locked 60fps)
+    const mapCanvas = document.createElement("canvas");
+    const mapCtx = mapCanvas.getContext("2d");
+
+    let indiaGeo = null;
+    let cancelled = false;
     let width = window.innerWidth;
     let height = window.innerHeight;
     let dpr = Math.min(window.devicePixelRatio || 1, 2);
+    let lastDark = null;
 
-    const mouse = { x: width * 0.5, y: height * 0.4, tx: width * 0.5, ty: height * 0.4, active: false };
-    let waypoints = [];
-    let routes = [];
+    let projectedRoutes = [];
+    let projectedHubs = [];
 
-    const buildScene = () => {
-      waypoints = SECTOR_CODES.map((code, i) => {
-        const cols = 6;
-        const rows = 3;
-        const col = i % cols;
-        const row = Math.floor(i / cols);
-        const jitterX = (Math.sin(i * 12.9898) * 0.5 + 0.5 - 0.5) * (width / cols) * 0.55;
-        const jitterY = (Math.cos(i * 78.233) * 0.5 + 0.5 - 0.5) * (height / rows) * 0.5;
+    const buildProjection = () => {
+      // Edge-to-edge panoramic Mercator framing all continents cleanly
+      const scale = Math.max(width / 5.75, height / 2.85);
+      return geoMercator()
+        .center([16, 18])
+        .scale(scale)
+        .translate([width * 0.5, height * 0.52]);
+    };
+
+    const renderStaticMap = (isDark) => {
+      const projection = buildProjection();
+      const pad = 28; // Extra bleed for smooth mouse parallax
+      const mapW = width + pad * 2;
+      const mapH = height + pad * 2;
+
+      mapCanvas.width = Math.floor(mapW * dpr);
+      mapCanvas.height = Math.floor(mapH * dpr);
+      mapCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      mapCtx.clearRect(0, 0, mapW, mapH);
+
+      mapCtx.save();
+      mapCtx.translate(pad, pad);
+
+      // 1. Subtle world latitude/longitude grid lines
+      mapCtx.strokeStyle = isDark ? "rgba(148, 163, 184, 0.045)" : "rgba(15, 23, 42, 0.04)";
+      mapCtx.lineWidth = 1;
+      const step = 92;
+      mapCtx.beginPath();
+      for (let x = -pad; x < width + pad; x += step) {
+        mapCtx.moveTo(x, -pad);
+        mapCtx.lineTo(x, height + pad);
+      }
+      for (let y = -pad; y < height + pad; y += step) {
+        mapCtx.moveTo(-pad, y);
+        mapCtx.lineTo(width + pad, y);
+      }
+      mapCtx.stroke();
+
+      const mapPath = geoPath(projection, mapCtx);
+
+      // 2. Low-opacity world continents base fill
+      mapCtx.beginPath();
+      mapPath(worldLand);
+      mapCtx.fillStyle = isDark ? "rgba(148, 163, 184, 0.085)" : "rgba(71, 85, 105, 0.075)";
+      mapCtx.fill();
+
+      // 3. Modern dotted-matrix texture clipped strictly inside landmasses
+      mapCtx.save();
+      mapCtx.beginPath();
+      mapPath(worldLand);
+      mapCtx.clip();
+
+      const dotGap = 11;
+      mapCtx.fillStyle = isDark ? "rgba(148, 163, 184, 0.18)" : "rgba(71, 85, 105, 0.16)";
+      for (let y = -pad; y < height + pad; y += dotGap) {
+        for (let x = -pad; x < width + pad; x += dotGap) {
+          mapCtx.fillRect(x, y, 1.4, 1.4);
+        }
+      }
+      mapCtx.restore();
+
+      // 4. Clean subtle coastline outlines
+      mapCtx.beginPath();
+      mapPath(worldLand);
+      mapCtx.strokeStyle = isDark ? "rgba(148, 163, 184, 0.17)" : "rgba(71, 85, 105, 0.14)";
+      mapCtx.lineWidth = 0.85;
+      mapCtx.stroke();
+
+      // 5. Official India complete border overlay (subtle home accent)
+      if (indiaGeo) {
+        mapCtx.beginPath();
+        mapPath(indiaGeo);
+        mapCtx.fillStyle = isDark ? "rgba(56, 189, 248, 0.13)" : "rgba(37, 99, 235, 0.11)";
+        mapCtx.fill();
+        mapCtx.strokeStyle = isDark ? "rgba(125, 211, 252, 0.32)" : "rgba(37, 99, 235, 0.24)";
+        mapCtx.lineWidth = 0.85;
+        mapCtx.stroke();
+      }
+
+      mapCtx.restore();
+
+      // Update projected flight arcs & hubs for current viewport size
+      projectedHubs = HUB_CITIES.map((h, i) => {
+        const pt = projection(h.coords) || [0, 0];
+        return { code: h.code, x: pt[0], y: pt[1], phase: i * 0.65 };
+      });
+
+      projectedRoutes = GLOBAL_ROUTES.map((r, idx) => {
+        const p0Arr = projection(r.from) || [0, 0];
+        const p1Arr = projection(r.to) || [0, 0];
+        const p0 = { x: p0Arr[0], y: p0Arr[1] };
+        const p1 = { x: p1Arr[0], y: p1Arr[1] };
+        const dist = Math.hypot(p1.x - p0.x, p1.y - p0.y);
+        const mx = (p0.x + p1.x) * 0.5;
+        const my = (p0.y + p1.y) * 0.5;
+
+        // Elevated 3D-style arched trajectory + flatter ground shadow track
+        const cpAir = { x: mx, y: my - dist * r.arcLift };
+        const cpGround = { x: mx, y: my - dist * (r.arcLift * 0.28) };
+
+        const existingProgress = projectedRoutes[idx]?.progress ?? r.progress;
         return {
-          code,
-          x: ((col + 0.5) / cols) * width + jitterX,
-          y: ((row + 0.5) / rows) * height + jitterY,
-          phase: i * 0.7,
-          ping: 0,
+          ...r,
+          p0,
+          p1,
+          cpAir,
+          cpGround,
+          progress: existingProgress,
         };
       });
 
-      const pairs = [
-        [0, 14], [1, 11], [2, 16], [6, 5],
-        [12, 7], [3, 17], [9, 4], [13, 10],
-      ];
-
-      routes = pairs.map(([aIdx, bIdx], idx) => {
-        const from = waypoints[aIdx % waypoints.length];
-        const to = waypoints[bIdx % waypoints.length];
-        const mx = (from.x + to.x) * 0.5;
-        const my = (from.y + to.y) * 0.5;
-        const dx = to.x - from.x;
-        const dy = to.y - from.y;
-        const bend = (idx % 2 === 0 ? -1 : 1) * (0.18 + (idx % 3) * 0.06);
-        return {
-          from,
-          to,
-          cp: { x: mx - dy * bend, y: my + dx * bend },
-          progress: (idx * 0.14) % 1,
-          speed: 0.00062 + (idx % 4) * 0.00018,
-          reverse: idx % 3 === 0,
-          scale: 0.85 + (idx % 3) * 0.14,
-        };
-      });
+      lastDark = isDark;
     };
 
     const resize = () => {
@@ -159,210 +257,184 @@ export default function AviationCanvas({ enabled = true }) {
       canvas.style.width = `${width}px`;
       canvas.style.height = `${height}px`;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      buildScene();
-    };
-
-    const onMove = (e) => {
-      mouse.tx = e.clientX;
-      mouse.ty = e.clientY;
-      mouse.active = true;
-    };
-
-    const onLeave = () => {
-      mouse.active = false;
+      renderStaticMap(document.documentElement.classList.contains("dark"));
     };
 
     resize();
     window.addEventListener("resize", resize);
+
+    fetch("/india.geojson")
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (!cancelled && data) {
+          indiaGeo = data;
+          renderStaticMap(document.documentElement.classList.contains("dark"));
+        }
+      })
+      .catch(() => {});
+
+    // Gentle 2.5D mouse parallax
+    const mouse = { tx: 0, ty: 0, x: 0, y: 0 };
+    const onMove = (e) => {
+      mouse.tx = (e.clientX / width - 0.5) * -16;
+      mouse.ty = (e.clientY / height - 0.5) * -12;
+    };
+    const onLeave = () => {
+      mouse.tx = 0;
+      mouse.ty = 0;
+    };
     window.addEventListener("mousemove", onMove, { passive: true });
     document.addEventListener("mouseleave", onLeave);
 
-    let radarAngle = -Math.PI * 0.5;
     let time = 0;
+    let animId;
 
     const draw = () => {
       const isDark = document.documentElement.classList.contains("dark");
-      time += 0.008;
+      if (isDark !== lastDark) {
+        renderStaticMap(isDark);
+      }
 
-      mouse.x += (mouse.tx - mouse.x) * 0.06;
-      mouse.y += (mouse.ty - mouse.y) * 0.06;
-      const px = (mouse.x / width - 0.5) * -18;
-      const py = (mouse.y / height - 0.5) * -14;
+      time += 0.015;
+      mouse.x += (mouse.tx - mouse.x) * 0.05;
+      mouse.y += (mouse.ty - mouse.y) * 0.05;
 
       ctx.clearRect(0, 0, width, height);
 
-      // 1. Atmospheric depth washes
-      const topGlow = ctx.createRadialGradient(
-        width * 0.18 + px * 1.4,
-        height * 0.12 + py * 1.4,
-        10,
-        width * 0.18,
-        height * 0.15,
-        Math.max(width, height) * 0.62
+      // 1. Subtle atmospheric horizon tint behind world map
+      const bgWash = ctx.createRadialGradient(
+        width * 0.55,
+        height * 0.36,
+        20,
+        width * 0.55,
+        height * 0.42,
+        Math.max(width, height) * 0.65
       );
       if (isDark) {
-        topGlow.addColorStop(0, "rgba(37, 99, 235, 0.2)");
-        topGlow.addColorStop(0.45, "rgba(14, 165, 233, 0.07)");
-        topGlow.addColorStop(1, "rgba(9, 9, 11, 0)");
+        bgWash.addColorStop(0, "rgba(37, 99, 235, 0.13)");
+        bgWash.addColorStop(0.55, "rgba(14, 165, 233, 0.04)");
+        bgWash.addColorStop(1, "rgba(9, 9, 11, 0)");
       } else {
-        topGlow.addColorStop(0, "rgba(37, 99, 235, 0.13)");
-        topGlow.addColorStop(0.5, "rgba(56, 189, 248, 0.065)");
-        topGlow.addColorStop(1, "rgba(248, 250, 252, 0)");
+        bgWash.addColorStop(0, "rgba(37, 99, 235, 0.075)");
+        bgWash.addColorStop(0.55, "rgba(56, 189, 248, 0.03)");
+        bgWash.addColorStop(1, "rgba(248, 250, 252, 0)");
       }
-      ctx.fillStyle = topGlow;
+      ctx.fillStyle = bgWash;
       ctx.fillRect(0, 0, width, height);
 
-      const bottomGlow = ctx.createRadialGradient(
-        width * 0.84 - px * 1.2,
-        height * 0.82 - py * 1.2,
-        10,
-        width * 0.84,
-        height * 0.82,
-        Math.max(width, height) * 0.52
-      );
-      if (isDark) {
-        bottomGlow.addColorStop(0, "rgba(56, 189, 248, 0.12)");
-        bottomGlow.addColorStop(0.5, "rgba(37, 99, 235, 0.045)");
-        bottomGlow.addColorStop(1, "rgba(9, 9, 11, 0)");
-      } else {
-        bottomGlow.addColorStop(0, "rgba(99, 102, 241, 0.09)");
-        bottomGlow.addColorStop(0.5, "rgba(14, 165, 233, 0.045)");
-        bottomGlow.addColorStop(1, "rgba(248, 250, 252, 0)");
-      }
-      ctx.fillStyle = bottomGlow;
-      ctx.fillRect(0, 0, width, height);
+      // 2. Blit cached full-screen dotted world map with smooth parallax
+      const pad = 28;
+      ctx.drawImage(mapCanvas, mouse.x - pad, mouse.y - pad, width + pad * 2, height + pad * 2);
 
       ctx.save();
-      ctx.translate(px, py);
+      ctx.translate(mouse.x, mouse.y);
 
-      // 2. Subtle aviation coordinate grid
-      ctx.strokeStyle = isDark ? "rgba(148, 163, 184, 0.06)" : "rgba(15, 23, 42, 0.05)";
-      ctx.lineWidth = 1;
-      const gridStep = 88;
-      ctx.beginPath();
-      for (let x = -gridStep; x < width + gridStep; x += gridStep) {
-        ctx.moveTo(x, -40);
-        ctx.lineTo(x, height + 40);
-      }
-      for (let y = -gridStep; y < height + gridStep; y += gridStep) {
-        ctx.moveTo(-40, y);
-        ctx.lineTo(width + 40, y);
-      }
-      ctx.stroke();
-
-      // Concentric airspace range rings
-      const rcx = width * 0.5;
-      const rcy = height * 0.44;
-      const maxR = Math.min(width, height) * 0.56;
-
-      ctx.strokeStyle = isDark ? "rgba(56, 189, 248, 0.1)" : "rgba(37, 99, 235, 0.085)";
-      ctx.setLineDash([4, 8]);
-      [0.32, 0.58, 0.86, 1.12].forEach((factor) => {
-        ctx.beginPath();
-        ctx.arc(rcx, rcy, maxR * factor, 0, Math.PI * 2);
-        ctx.stroke();
-      });
-      ctx.setLineDash([]);
-
-      // 3. Soft rotating ATC sweep
-      radarAngle = (radarAngle + 0.005) % (Math.PI * 2);
-      const sweepGrad = ctx.createRadialGradient(rcx, rcy, 0, rcx, rcy, maxR * 1.12);
-      if (isDark) {
-        sweepGrad.addColorStop(0, "rgba(56, 189, 248, 0.14)");
-        sweepGrad.addColorStop(0.65, "rgba(37, 99, 235, 0.055)");
-        sweepGrad.addColorStop(1, "rgba(37, 99, 235, 0)");
-      } else {
-        sweepGrad.addColorStop(0, "rgba(37, 99, 235, 0.08)");
-        sweepGrad.addColorStop(0.65, "rgba(14, 165, 233, 0.035)");
-        sweepGrad.addColorStop(1, "rgba(14, 165, 233, 0)");
-      }
-      ctx.fillStyle = sweepGrad;
-      ctx.beginPath();
-      ctx.moveTo(rcx, rcy);
-      ctx.arc(rcx, rcy, maxR * 1.12, radarAngle - 0.5, radarAngle);
-      ctx.closePath();
-      ctx.fill();
-
-      ctx.strokeStyle = isDark ? "rgba(56, 189, 248, 0.28)" : "rgba(37, 99, 235, 0.18)";
-      ctx.lineWidth = 1.1;
-      ctx.beginPath();
-      ctx.moveTo(rcx, rcy);
-      ctx.lineTo(rcx + Math.cos(radarAngle) * maxR * 1.12, rcy + Math.sin(radarAngle) * maxR * 1.12);
-      ctx.stroke();
-
-      // 4. Curved flight routes + Dispersing Twin-Engine Vapor Contrails + Jetliners
-      ctx.lineCap = "round";
-      routes.forEach((route) => {
-        route.progress = (route.progress + route.speed) % 1;
-        const p0 = route.reverse ? route.to : route.from;
-        const p1 = route.reverse ? route.from : route.to;
-        const cp = route.cp;
-
-        // Faint dashed flight path ahead/behind
-        ctx.strokeStyle = isDark ? "rgba(148, 163, 184, 0.14)" : "rgba(37, 99, 235, 0.11)";
+      // 3. Hub City Pulsing Pins
+      ctx.font = '500 9px "Geist Mono", ui-monospace, monospace';
+      projectedHubs.forEach((hub) => {
+        const pulse = Math.sin(time + hub.phase) * 0.5 + 0.5;
+        ctx.strokeStyle = isDark
+          ? `rgba(125, 211, 252, ${0.12 + pulse * 0.18})`
+          : `rgba(37, 99, 235, ${0.1 + pulse * 0.15})`;
         ctx.lineWidth = 1;
-        ctx.setLineDash([3, 8]);
+        ctx.beginPath();
+        ctx.arc(hub.x, hub.y, 4 + pulse * 4, 0, Math.PI * 2);
+        ctx.stroke();
+
+        ctx.fillStyle = isDark ? "rgba(125, 211, 252, 0.55)" : "rgba(37, 99, 235, 0.45)";
+        ctx.beginPath();
+        ctx.arc(hub.x, hub.y, 2, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = isDark ? "rgba(148, 163, 184, 0.32)" : "rgba(71, 85, 105, 0.32)";
+        ctx.fillText(hub.code, hub.x + 6, hub.y - 4);
+      });
+
+      // 4. Curved Flight Corridors + Ground Shadows + Dispersing Twin Vapor Contrails + Bigger Jetliners
+      ctx.lineCap = "round";
+      projectedRoutes.forEach((route) => {
+        route.progress = (route.progress + route.speed) % 1;
+        const { p0, p1, cpAir, cpGround, progress: tHead, scale } = route;
+
+        // Subtle dashed air route curve
+        ctx.strokeStyle = isDark ? "rgba(125, 211, 252, 0.14)" : "rgba(37, 99, 235, 0.12)";
+        ctx.lineWidth = 1;
+        ctx.setLineDash([3, 7]);
         ctx.beginPath();
         ctx.moveTo(p0.x, p0.y);
-        ctx.quadraticCurveTo(cp.x, cp.y, p1.x, p1.y);
+        ctx.quadraticCurveTo(cpAir.x, cpAir.y, p1.x, p1.y);
         ctx.stroke();
         ctx.setLineDash([]);
 
-        // Volumetric twin-engine vapor plumes ("gas" dispersing & fading along curve)
-        const tHead = route.progress;
+        // Soft 3D ground shadow directly beneath the aircraft's altitude arc
+        const shadowPos = quadPoint(p0, cpGround, p1, tHead);
+        const altitudeFactor = Math.sin(tHead * Math.PI); // 0 at takeoff/landing, 1 at cruise
+        const shadowGrad = ctx.createRadialGradient(
+          shadowPos.x,
+          shadowPos.y,
+          0,
+          shadowPos.x,
+          shadowPos.y,
+          14 + altitudeFactor * 10
+        );
+        shadowGrad.addColorStop(
+          0,
+          isDark ? "rgba(0, 0, 0, 0.35)" : "rgba(15, 23, 42, 0.11)"
+        );
+        shadowGrad.addColorStop(1, "rgba(0, 0, 0, 0)");
+        ctx.fillStyle = shadowGrad;
+        ctx.beginPath();
+        ctx.arc(shadowPos.x, shadowPos.y, 14 + altitudeFactor * 10, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Twin-engine dispersing vapor contrails ("gas" fading cleanly along path)
         const trailSpan = 0.28;
         const steps = 28;
-
         for (let s = 0; s < steps; s++) {
-          // s = 0 is oldest tail, s = steps-1 is closest to wing engines
           const fracA = s / steps;
           const fracB = (s + 1) / steps;
           const tA = tHead - 0.008 - trailSpan * (1 - fracA);
           const tB = tHead - 0.008 - trailSpan * (1 - fracB);
           if (tB <= 0.004 || tA < 0) continue;
 
-          const age = 1 - fracB; // 0 right behind engines -> 1 at far tail
-          const ptA = quadPoint(p0, cp, p1, Math.max(0, tA));
-          const ptB = quadPoint(p0, cp, p1, tB);
-          const angA = quadAngle(p0, cp, p1, Math.max(0, tA));
-          const angB = quadAngle(p0, cp, p1, tB);
+          const age = 1 - fracB; // 0 right behind engines -> 1 far tail
+          const ptA = quadPoint(p0, cpAir, p1, Math.max(0, tA));
+          const ptB = quadPoint(p0, cpAir, p1, tB);
+          const angA = quadAngle(p0, cpAir, p1, Math.max(0, tA));
+          const angB = quadAngle(p0, cpAir, p1, tB);
 
           const nxA = -Math.sin(angA);
           const nyA = Math.cos(angA);
           const nxB = -Math.sin(angB);
           const nyB = Math.cos(angB);
 
-          // Twin engine trails gently widen and diffuse as they age
-          const spreadA = (3.1 + (1 - fracA) * 3.0) * route.scale;
-          const spreadB = (3.1 + age * 3.0) * route.scale;
-          const fade = Math.pow(1 - age, 1.9);
+          const spreadA = (3.4 + (1 - fracA) * 4.4) * scale;
+          const spreadB = (3.4 + age * 4.4) * scale;
+          const fade = Math.pow(1 - age, 1.85);
 
-          // Outer soft vapor mist
-          const mistAlpha = fade * (isDark ? 0.22 : 0.24);
+          // Soft outer vapor mist widening & fading
           ctx.strokeStyle = isDark
-            ? `rgba(186, 230, 253, ${mistAlpha})`
-            : `rgba(59, 130, 246, ${mistAlpha})`;
-          ctx.lineWidth = (1.8 + age * 5.2) * route.scale;
+            ? `rgba(186, 230, 253, ${fade * 0.22})`
+            : `rgba(59, 130, 246, ${fade * 0.2})`;
+          ctx.lineWidth = (2.1 + age * 6.2) * scale;
 
-          // Left engine vapor plume
           ctx.beginPath();
           ctx.moveTo(ptA.x + nxA * spreadA, ptA.y + nyA * spreadA);
           ctx.lineTo(ptB.x + nxB * spreadB, ptB.y + nyB * spreadB);
           ctx.stroke();
 
-          // Right engine vapor plume
           ctx.beginPath();
           ctx.moveTo(ptA.x - nxA * spreadA, ptA.y - nyA * spreadA);
           ctx.lineTo(ptB.x - nxB * spreadB, ptB.y - nyB * spreadB);
           ctx.stroke();
 
-          // Crisp bright exhaust core close to engines
+          // Brighter inner exhaust core near engines
           if (age < 0.55) {
-            const coreFade = Math.pow(1 - age / 0.55, 1.6);
+            const coreFade = Math.pow(1 - age / 0.55, 1.5);
             ctx.strokeStyle = isDark
-              ? `rgba(240, 249, 255, ${coreFade * 0.55})`
-              : `rgba(255, 255, 255, ${coreFade * 0.85})`;
-            ctx.lineWidth = (1.1 + age * 1.4) * route.scale;
+              ? `rgba(240, 249, 255, ${coreFade * 0.48})`
+              : `rgba(255, 255, 255, ${coreFade * 0.78})`;
+            ctx.lineWidth = (1.15 + age * 1.5) * scale;
 
             ctx.beginPath();
             ctx.moveTo(ptA.x + nxA * spreadA, ptA.y + nyA * spreadA);
@@ -376,81 +448,20 @@ export default function AviationCanvas({ enabled = true }) {
           }
         }
 
-        // Draw actual commercial jetliner at route progress
-        const pos = quadPoint(p0, cp, p1, tHead);
-        const heading = quadAngle(p0, cp, p1, tHead);
-        drawJetliner(ctx, pos.x, pos.y, heading, isDark, route.scale);
-      });
-
-      // 5. Sector waypoints with radar ping rings
-      ctx.font = '500 9px "Geist Mono", ui-monospace, monospace';
-      waypoints.forEach((wp) => {
-        let wpAngle = Math.atan2(wp.y - rcy, wp.x - rcx);
-        if (wpAngle < 0) wpAngle += Math.PI * 2;
-        if (Math.abs(wpAngle - radarAngle) < 0.045) wp.ping = 1;
-        wp.ping = Math.max(0, wp.ping - 0.012);
-
-        const distMouse = mouse.active ? Math.hypot(wp.x + px - mouse.x, wp.y + py - mouse.y) : 999;
-        const near = Math.max(0, 1 - distMouse / 210);
-        const pulse = Math.sin(time * 2 + wp.phase) * 0.5 + 0.5;
-        const intensity = Math.min(1, 0.25 + pulse * 0.16 + wp.ping * 0.58 + near * 0.5);
-
-        if (wp.ping > 0.02) {
-          const ringR = 5 + (1 - wp.ping) * 22;
-          ctx.strokeStyle = isDark
-            ? `rgba(56, 189, 248, ${wp.ping * 0.48})`
-            : `rgba(37, 99, 235, ${wp.ping * 0.36})`;
-          ctx.lineWidth = 1.1;
-          ctx.beginPath();
-          ctx.arc(wp.x, wp.y, ringR, 0, Math.PI * 2);
-          ctx.stroke();
-        }
-
-        ctx.strokeStyle = isDark
-          ? `rgba(125, 211, 252, ${intensity * 0.65})`
-          : `rgba(37, 99, 235, ${intensity * 0.5})`;
-        ctx.lineWidth = 1;
-        ctx.beginPath();
-        ctx.moveTo(wp.x - 4, wp.y);
-        ctx.lineTo(wp.x + 4, wp.y);
-        ctx.moveTo(wp.x, wp.y - 4);
-        ctx.lineTo(wp.x, wp.y + 4);
-        ctx.stroke();
-
-        ctx.fillStyle = isDark
-          ? `rgba(186, 230, 253, ${intensity})`
-          : `rgba(37, 99, 235, ${intensity * 0.8})`;
-        ctx.beginPath();
-        ctx.arc(wp.x, wp.y, 1.6 + near * 1.1, 0, Math.PI * 2);
-        ctx.fill();
-
-        ctx.fillStyle = isDark
-          ? `rgba(148, 163, 184, ${0.2 + wp.ping * 0.42 + near * 0.45})`
-          : `rgba(71, 85, 105, ${0.2 + wp.ping * 0.34 + near * 0.42})`;
-        ctx.fillText(wp.code, wp.x + 7, wp.y - 5);
+        // Draw jetliner slightly larger at cruise peak for subtle 3D altitude feel
+        const pos = quadPoint(p0, cpAir, p1, tHead);
+        const heading = quadAngle(p0, cpAir, p1, tHead);
+        const cruiseScale = scale * (0.86 + altitudeFactor * 0.24);
+        drawJetliner(ctx, pos.x, pos.y, heading, isDark, cruiseScale);
       });
 
       ctx.restore();
-
-      // 6. Subtle pointer spotlight
-      if (mouse.active) {
-        const cursorGlow = ctx.createRadialGradient(mouse.x, mouse.y, 0, mouse.x, mouse.y, 185);
-        if (isDark) {
-          cursorGlow.addColorStop(0, "rgba(56, 189, 248, 0.095)");
-          cursorGlow.addColorStop(1, "rgba(56, 189, 248, 0)");
-        } else {
-          cursorGlow.addColorStop(0, "rgba(37, 99, 235, 0.07)");
-          cursorGlow.addColorStop(1, "rgba(37, 99, 235, 0)");
-        }
-        ctx.fillStyle = cursorGlow;
-        ctx.fillRect(mouse.x - 185, mouse.y - 185, 370, 370);
-      }
-
       animId = requestAnimationFrame(draw);
     };
 
     animId = requestAnimationFrame(draw);
     return () => {
+      cancelled = true;
       cancelAnimationFrame(animId);
       window.removeEventListener("resize", resize);
       window.removeEventListener("mousemove", onMove);
